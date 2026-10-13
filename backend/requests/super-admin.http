@@ -1,0 +1,54 @@
+# Phase 14 Super Admin + Data & Intelligence - REST Client.
+# Needs: the API running and your Super Admin (npm run seed:super-admin).
+@baseUrl = http://localhost:4000/api/v1
+
+### Super Admin signs in
+# @name sa
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "you@example.com", "password": "your-password", "app": "ADMIN" }
+
+### Invite an admin (they get an emailed code to set their own password)
+POST {{baseUrl}}/super-admin/admins
+Authorization: Bearer {{sa.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "fullName": "Achieng Support", "email": "achieng@example.com", "phone": "0712000111", "roles": ["ADMIN"] }
+
+### A custom role with only finance permissions
+POST {{baseUrl}}/super-admin/roles
+Authorization: Bearer {{sa.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "code": "FINANCE_ADMIN", "name": "Finance Admin", "permissions": ["dashboard.view", "transactions.view", "refunds.issue", "withdrawals.approve"] }
+
+### Change the vendor commission (applies to new orders only; versioned + audited)
+PATCH {{baseUrl}}/super-admin/settings/commission.vendor_default_bps
+Authorization: Bearer {{sa.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "value": 1200, "reason": "New pricing from 1 November" }
+
+### Who changed commissions?
+GET {{baseUrl}}/super-admin/system-audit/commissions
+Authorization: Bearer {{sa.response.body.data.tokens.accessToken}}
+
+### Load the warehouse now
+POST {{baseUrl}}/super-admin/warehouse/run
+Authorization: Bearer {{sa.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{}
+
+### Overview for the last 30 days
+GET {{baseUrl}}/super-admin/analytics/overview
+Authorization: Bearer {{sa.response.body.data.tokens.accessToken}}
+
+### Products bought together
+GET {{baseUrl}}/super-admin/analytics/mining?minOrders=2
+Authorization: Bearer {{sa.response.body.data.tokens.accessToken}}
+
+### Export one dataset as CSV (audited)
+GET {{baseUrl}}/super-admin/analytics/categories/export?dataset=categories
+Authorization: Bearer {{sa.response.body.data.tokens.accessToken}}

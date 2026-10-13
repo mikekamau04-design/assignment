@@ -1,0 +1,67 @@
+# Phase 7 products, categories and cart - REST Client. Run `npm run seed:demo` first.
+@baseUrl = http://localhost:4000/api/v1
+
+### Categories
+GET {{baseUrl}}/categories
+
+### Sign in as the demo customer
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.customer@africart.test", "password": "Demo2026pass", "app": "CUSTOMER" }
+
+### Home address (the radius is measured from here)
+# @name addresses
+GET {{baseUrl}}/customers/me/addresses
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### Search products within the radius
+# @name search
+GET {{baseUrl}}/products/search?addressId={{addresses.response.body.data[0].id}}&q=charger
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### Cheapest groceries first
+GET {{baseUrl}}/products/search?addressId={{addresses.response.body.data[0].id}}&categoryId=2&sort=price_asc
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### A shop's products
+GET {{baseUrl}}/vendors/mama-njeri-groceries/products?addressId={{addresses.response.body.data[0].id}}
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### Add the first search result to the cart
+POST {{baseUrl}}/cart/items
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "productId": "{{search.response.body.data[0].id}}", "quantity": 1, "addressId": "{{addresses.response.body.data[0].id}}" }
+
+### View the cart (grouped by shop, re-checked live)
+GET {{baseUrl}}/cart?addressId={{addresses.response.body.data[0].id}}
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### Pre-checkout validation
+POST {{baseUrl}}/cart/validate
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "addressId": "{{addresses.response.body.data[0].id}}" }
+
+### --- Vendor: sign in as a demo vendor and add a product ---
+# @name vendor
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.vendor1@africart.test", "password": "Demo2026pass", "app": "VENDOR" }
+
+### Create a product (waits for admin approval). Price in cents: 4500 = KES 45
+# Check the real categoryId / subcategoryId values with GET /categories first.
+POST {{baseUrl}}/vendors/me/products
+Authorization: Bearer {{vendor.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "name": "Spinach bunch", "description": "Fresh from Limuru", "categoryId": 2, "subcategoryId": 7, "priceCents": 4500, "stockQuantity": 30 }
+
+### My products
+GET {{baseUrl}}/vendors/me/products
+Authorization: Bearer {{vendor.response.body.data.tokens.accessToken}}

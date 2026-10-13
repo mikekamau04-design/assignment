@@ -1,0 +1,118 @@
+# Runs on every push and pull request: the API (lint, formatting, API docs up to
+# date, all tests with coverage limits) on the embedded database AND on a real
+# PostgreSQL 18 + PostGIS server, and the admin dashboard (types, tests, build).
+# No secrets are needed: tests use placeholder keys and simulated providers.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (embedded PostgreSQL)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx prettier --check .
+      - run: npm run docs:openapi:check
+      - run: npm run test:coverage
+      - name: npm audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+  api-postgres:
+    name: API (PostgreSQL 18 + PostGIS)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: africart_app
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: africart_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U africart_app -d africart_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_DATABASE_URL: postgres://africart_app:ci-only-password@localhost:5432/africart_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  dashboard:
+    name: Admin dashboard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin/admin_dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: admin/admin_dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: npm audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+  production-stack:
+    name: Production stack (Docker) + smoke test
+    runs-on: ubuntu-latest
+    needs: [api, dashboard]
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Start the stack exactly as production does (throwaway values)
+        run: |
+          cp ci.env .env
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --build
+      - name: Wait for the API
+        run: |
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:8080/api/v1/health/ready && exit 0
+            sleep 3
+          done
+          docker compose logs --no-color
+          exit 1
+      - name: Smoke test
+        run: node ../backend/scripts/smoke.js --api http://localhost:8080 --admin http://localhost:8081 --allow-http
+      - name: The database is encrypted in transit and a backup was written
+        run: |
+          docker compose exec -T db psql -U africart_app -d africart -tAc             "SELECT bool_and(ssl) FROM pg_stat_ssl JOIN pg_stat_activity USING (pid) WHERE application_name = 'africart-api'" | grep -qx t
+          ls backups/*.dump
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color

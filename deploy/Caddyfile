@@ -1,0 +1,81 @@
+# AfriCart front door (Caddy gets and renews HTTPS certificates automatically).
+#   {$API_DOMAIN}    the API for the mobile apps, e.g. api.africart.co.ke
+#   {$ADMIN_DOMAIN}  the admin dashboard, e.g. admin.africart.co.ke. Its /api and
+#                    /socket.io go to the same API, so the dashboard never makes a
+#                    cross-site request (its sign-in cookie stays first-party).
+{
+	email {$ACME_EMAIL}
+	# Slow-connection attacks (slowloris): headers within 10 s, a body within 60 s.
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			write 120s
+			idle 2m
+		}
+		max_header_size 16KB
+	}
+	# Client addresses are taken from the connection itself (Docker keeps them), so a
+	# caller cannot fake its address with an X-Forwarded-For header. Behind Cloudflare,
+	# add `servers { trusted_proxies static <Cloudflare ranges> }` here and set
+	# TRUST_PROXY=2 (docs/04-deployment.md).
+}
+
+(api_upstream) {
+	reverse_proxy {
+		dynamic a api 4000 {
+			refresh 10s
+		}
+		lb_policy round_robin
+		# A failed instance is skipped for 30 s and the request retried on another.
+		lb_try_duration 5s
+		fail_duration 30s
+	}
+}
+
+(common_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	import common_headers
+	request_body {
+		# Uploads are at most 5 MB a file; the API enforces the exact limits.
+		max_size 30MB
+	}
+	import api_upstream
+}
+
+{$ADMIN_DOMAIN} {
+	encode zstd gzip
+	import common_headers
+
+	@api path /api/* /socket.io/*
+	handle @api {
+		request_body {
+			max_size 30MB
+		}
+		import api_upstream
+	}
+
+	handle {
+		root * /srv/admin
+		# Hashed build files never change; index.html always revalidates.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header / Cache-Control "no-cache"
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$MEDIA_ORIGIN}; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			X-Frame-Options "DENY"
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		}
+		try_files {path} /index.html
+		file_server
+	}
+}

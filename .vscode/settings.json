@@ -1,0 +1,12 @@
+{
+  "editor.formatOnSave": true,
+  "files.eol": "\n",
+  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[dart]": { "editor.defaultFormatter": "Dart-Code.dart-code", "editor.rulers": [100] },
+  "eslint.workingDirectories": ["backend", "admin/admin_dashboard"],
+  "files.exclude": { "**/node_modules": true, "**/.dart_tool": true },
+  "search.exclude": { "**/build": true, "**/coverage": true, "**/package-lock.json": true }
+}

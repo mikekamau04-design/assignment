@@ -1,0 +1,64 @@
+# Phase 11 ratings and reviews - REST Client.
+# Needs: npm run seed:demo and a DELIVERED order of the demo customer (orders.http,
+# payments.http and delivery.http walk through one). Paste its id and a shop id below.
+@baseUrl = http://localhost:4000/api/v1
+@orderId = paste-the-delivered-order-id-here
+@shopId = paste-a-shop-id-from-the-order-here
+
+### Customer signs in
+# @name customer
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.customer@africart.test", "password": "Demo2026pass", "app": "CUSTOMER" }
+
+### What can I rate on this order?
+GET {{baseUrl}}/orders/{{orderId}}/ratings
+Authorization: Bearer {{customer.response.body.data.tokens.accessToken}}
+
+### Rate the shop and the rider (once per order)
+POST {{baseUrl}}/orders/{{orderId}}/ratings
+Authorization: Bearer {{customer.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{
+  "shops": [{ "shopId": "{{shopId}}", "stars": 5, "review": "Fresh produce, well packed." }],
+  "rider": { "stars": 4, "review": "Friendly and careful." }
+}
+
+### A shop's reviews (use the shop's slug, e.g. from /vendors/nearby)
+GET {{baseUrl}}/vendors/mama-mboga-westlands/reviews
+Authorization: Bearer {{customer.response.body.data.tokens.accessToken}}
+
+### Vendor: my ratings
+# @name vendor
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.vendor1@africart.test", "password": "Demo2026pass", "app": "VENDOR" }
+
+###
+GET {{baseUrl}}/vendors/me/reviews
+Authorization: Bearer {{vendor.response.body.data.tokens.accessToken}}
+
+### Rider: my ratings
+# @name rider
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.rider@africart.test", "password": "Demo2026pass", "app": "RIDER" }
+
+###
+GET {{baseUrl}}/riders/me/ratings
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+
+### Admin moderation queue (flagged first)
+# @name admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "you@example.com", "password": "your-password", "app": "ADMIN" }
+
+###
+GET {{baseUrl}}/admin/ratings?status=FLAGGED
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}

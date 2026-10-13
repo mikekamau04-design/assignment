@@ -1,0 +1,50 @@
+# Phase 4 customer system - REST Client. Run `npm run seed:demo` once first.
+@baseUrl = http://localhost:4000/api/v1
+
+### Is this point in Kenya? Which county?
+POST {{baseUrl}}/locations/resolve
+Content-Type: application/json
+
+{ "lat": -1.2864, "lng": 36.8219 }
+
+### Sign in as the demo customer
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.customer@africart.test", "password": "Demo2026pass", "app": "CUSTOMER" }
+
+### My addresses
+# @name addresses
+GET {{baseUrl}}/customers/me/addresses
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### Save a work address in Westlands
+POST {{baseUrl}}/customers/me/addresses
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "label": "Work", "lat": -1.2676, "lng": 36.8108, "addressLine": "Waiyaki Way, Westlands", "landmark": "Sarit Centre" }
+
+### Shops within the radius of my home address, best first
+GET {{baseUrl}}/vendors/nearby?addressId={{addresses.response.body.data[0].id}}
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### Search nearby shops
+GET {{baseUrl}}/vendors/nearby?addressId={{addresses.response.body.data[0].id}}&q=pharmacy
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### A shop page (theme, hours, open status)
+GET {{baseUrl}}/vendors/nyama-choma-corner?addressId={{addresses.response.body.data[0].id}}
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### A shop 137 km away - refused by the server (VENDOR_OUTSIDE_RADIUS)
+GET {{baseUrl}}/vendors/nakuru-lakeside-mart?addressId={{addresses.response.body.data[0].id}}
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### Public business settings the apps display
+GET {{baseUrl}}/settings/public
+
+### Download my data
+GET {{baseUrl}}/users/me/export
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}

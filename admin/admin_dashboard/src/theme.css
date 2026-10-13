@@ -1,0 +1,542 @@
+/* =============================================================================
+   AfriCart Admin: "Kikoi" design layer.
+   A woven-stripe motif (kikoi cloth), a deep forest sidebar, warm sand surfaces
+   and savanna gold. Space Grotesk for headings and figures, Inter for text.
+   Loaded after styles.css and superadmin.css: it restyles, it never changes markup
+   contracts (class names), so every page keeps working.
+   ============================================================================= */
+
+:root {
+  /* Palette */
+  --forest-950: #07170f;
+  --forest-900: #0c2a21;
+  --forest-800: #10392c;
+  --forest-700: #13513f;
+  --gold: #e0a22a;
+  --gold-soft: #f6e3b4;
+  --terracotta: #c4572e;
+  --sky: #2f80a8;
+  --sand: #efe7d6;
+
+  /* Roles (light) */
+  --brand: #0f7b5f;
+  --brand-strong: #0b5f49;
+  --bg: #f7f3ea;
+  --surface: #fffdf8;
+  --surface-2: #f3ede0;
+  --text: #19231f;
+  --muted: #5d6a63;
+  --border: #e6ddcb;
+  --grid: #ece5d6;
+  --hover: rgb(15 123 95 / 7%);
+  --focus: var(--gold);
+  --series-1: #1f7a8c; /* charts: 4.9:1 on --surface */
+  --radius: 14px;
+  --shadow: 0 1px 0 rgb(25 35 31 / 4%), 0 8px 24px -12px rgb(25 35 31 / 18%);
+
+  --font-display: 'Space Grotesk Variable', 'Space Grotesk', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-text: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* The kikoi stripe: forest, gold, terracotta, sand, sky. */
+  --kikoi: repeating-linear-gradient(
+    90deg,
+    var(--forest-700) 0 22px,
+    var(--gold) 22px 28px,
+    var(--terracotta) 28px 40px,
+    var(--sand) 40px 44px,
+    var(--sky) 44px 54px,
+    var(--gold) 54px 58px
+  );
+  /* Super Admin: the same weave, gold-led. */
+  --kikoi-super: repeating-linear-gradient(
+    90deg,
+    var(--gold) 0 22px,
+    var(--forest-900) 22px 26px,
+    var(--terracotta) 26px 34px,
+    var(--gold-soft) 34px 40px,
+    var(--forest-700) 40px 48px
+  );
+  /* A faint woven texture for dark panels. */
+  --weave: repeating-linear-gradient(45deg, rgb(255 255 255 / 3%) 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(-45deg, rgb(255 255 255 / 3%) 0 2px, transparent 2px 9px);
+
+  font-family: var(--font-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --brand: #34b98f;
+    --brand-strong: #4fcfa5;
+    --brand-contrast: #052016;
+    --gold: #f0b84a;
+    --gold-soft: #4a3a17;
+    --sand: #3a3325;
+    --bg: #0c1411;
+    --surface: #131d19;
+    --surface-2: #192520;
+    --text: #ecf1ee;
+    --muted: #a2b0a9;
+    --border: #25332d;
+    --grid: #202c27;
+    --hover: rgb(52 185 143 / 10%);
+    --series-1: #4fb3c6;
+    --shadow: none;
+  }
+}
+/* The same, when the person chose Dark (Light / Dark / System switch in the top bar). */
+:root[data-theme='dark'] {
+    --brand: #34b98f;
+    --brand-strong: #4fcfa5;
+    --brand-contrast: #052016;
+    --gold: #f0b84a;
+    --gold-soft: #4a3a17;
+    --sand: #3a3325;
+    --bg: #0c1411;
+    --surface: #131d19;
+    --surface-2: #192520;
+    --text: #ecf1ee;
+    --muted: #a2b0a9;
+    --border: #25332d;
+    --grid: #202c27;
+    --hover: rgb(52 185 143 / 10%);
+    --series-1: #4fb3c6;
+    --shadow: none;
+  }
+
+/* ---- Type ------------------------------------------------------------------------------ */
+h1,
+h2,
+h3,
+.brand__name,
+.stat__value,
+.shield__level,
+.login__hero h2 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- Sidebar: deep forest with the woven texture ------------------------------------------ */
+.sidebar {
+  background: var(--forest-900);
+  background-image: var(--weave);
+  border-right: 0;
+  color: #e8efe9;
+  padding: 0 12px 20px;
+  scrollbar-color: rgb(255 255 255 / 20%) transparent;
+}
+.sidebar::before {
+  content: '';
+  display: block;
+  height: 6px;
+  margin: 0 -12px 18px;
+  background: var(--kikoi);
+}
+.sidebar .brand__name {
+  color: #fff;
+  font-size: 20px;
+}
+.sidebar .brand__tag {
+  color: var(--gold);
+  border-color: rgb(224 162 42 / 45%);
+}
+.nav-link {
+  color: #d4e0d9;
+  font-weight: 500;
+  border-radius: 10px;
+  position: relative;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-link:hover {
+  background: rgb(255 255 255 / 7%);
+  color: #fff;
+}
+.nav-link__icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 6%);
+  color: #b7c8bf;
+  font-size: 13px;
+}
+.nav-link.active {
+  background: rgb(224 162 42 / 14%);
+  color: #fff;
+  font-weight: 650;
+}
+.nav-link.active::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--gold);
+}
+.nav-link.active .nav-link__icon {
+  background: var(--gold);
+  color: var(--forest-900);
+}
+.nav-group {
+  color: #8fa79b;
+  margin-top: 22px;
+}
+/* The Super Admin section of the menu: gold heading over a woven rule. */
+.nav-group--super {
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nav-group--super::after {
+  content: '';
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--kikoi-super);
+  opacity: 0.8;
+}
+
+/* ---- Brand mark (sun over the savanna) ------------------------------------------------- */
+.brand {
+  padding: 2px 4px;
+}
+.brand__mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: none;
+  overflow: hidden;
+}
+.brand__mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- Top bar --------------------------------------------------------------------------- */
+.topbar {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.area-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--forest-900);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .area-chip {
+    color: var(--gold);
+  }
+}
+/* The same, when the person chose Dark (Light / Dark / System switch in the top bar). */
+:root[data-theme='dark'] .area-chip {
+    color: var(--gold);
+  }
+
+/* ---- Page header: display title over a short woven stripe ---------------------------- */
+.page-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.page-header h1::after {
+  content: '';
+  display: block;
+  width: 64px;
+  height: 5px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: var(--kikoi);
+}
+.app--super .page-header h1::after {
+  background: var(--kikoi-super);
+  width: 96px;
+}
+.page-header p {
+  color: var(--muted);
+  max-width: 72ch;
+}
+
+/* ---- Panels and stat tiles ------------------------------------------------------------- */
+.panel,
+.card {
+  border-radius: var(--radius);
+  border-color: var(--border);
+}
+.panel__header h2 {
+  font-size: 17px;
+}
+.stat {
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+}
+.stat::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--brand);
+  opacity: 0.85;
+}
+.stat--warn::before {
+  background: var(--warn);
+}
+.stat--bad::before {
+  background: var(--down);
+}
+.stat--warn,
+.stat--bad {
+  box-shadow: none;
+}
+.stat__label {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+.stat__value {
+  font-size: 28px;
+  font-weight: 700;
+}
+.stat--link {
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.stat--link:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+
+/* ---- Buttons ------------------------------------------------------------------------- */
+.btn {
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background 0.15s, box-shadow 0.15s, transform 0.05s;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn--primary {
+  background: linear-gradient(180deg, var(--brand) 0%, var(--brand-strong) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(12 42 33 / 25%);
+}
+
+/* ---- Tabs: underline in brand with a gold tick ----------------------------------------- */
+.tab {
+  border-bottom-width: 3px;
+  padding: 10px 14px;
+}
+.tab--active {
+  color: var(--text);
+  border-bottom-color: var(--brand);
+  position: relative;
+}
+.tab--active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+/* ---- Tables -------------------------------------------------------------------------- */
+.table th {
+  background: var(--surface-2);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.table tbody tr {
+  transition: background 0.12s;
+}
+.table tbody tr:hover td {
+  background: var(--hover);
+}
+
+/* ---- Inputs ------------------------------------------------------------------------- */
+input,
+select,
+textarea {
+  border-radius: 10px;
+}
+
+/* ---- Sign-in: woven hero beside the form ------------------------------------------------ */
+.login {
+  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr);
+  padding: 0;
+  place-items: stretch;
+}
+.login__hero {
+  position: relative;
+  background: var(--forest-900);
+  background-image: var(--weave);
+  color: #eef4f0;
+  padding: 48px 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  overflow: hidden;
+}
+.login__hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 8px;
+  background: var(--kikoi);
+  z-index: 2; /* the stripe stays in front of the sun */
+}
+.login__hero::after {
+  /* the sun over the savanna */
+  content: '';
+  position: absolute;
+  right: -130px;
+  top: -130px;
+  width: 380px;
+  height: 380px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #f4c45c 0%, var(--gold) 45%, #b9791a 100%);
+  opacity: 0.85;
+}
+.login__hero h2 {
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1.1;
+  margin: 0;
+  max-width: 14ch;
+  position: relative;
+  z-index: 1;
+}
+.login__hero p {
+  color: #c4d3cb;
+  max-width: 44ch;
+  position: relative;
+  z-index: 1;
+}
+.login__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  position: relative;
+  z-index: 1;
+}
+.login__facts li {
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  background: rgb(255 255 255 / 5%);
+}
+.login__hero .brand__name {
+  color: #fff;
+  font-size: 22px;
+}
+.login__hero .brand__tag {
+  color: var(--gold);
+  border-color: rgb(224 162 42 / 45%);
+}
+.login__side {
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+}
+.login__card {
+  width: min(400px, 100%);
+  border-radius: 18px;
+  padding: 32px;
+  border-top: 6px solid transparent;
+  border-image: var(--kikoi) 1;
+  border-image-slice: 1 0 0 0;
+}
+.login__card h1 {
+  font-size: 26px;
+  text-align: left;
+  margin: 8px 0 18px;
+}
+@media (max-width: 900px) {
+  .login {
+    grid-template-columns: 1fr;
+  }
+  .login__hero {
+    display: none;
+  }
+}
+
+/* ---- Small touches ---------------------------------------------------------------------- */
+.badge {
+  border-radius: 999px;
+  font-weight: 600;
+}
+.skip-link:focus {
+  background: var(--gold);
+  color: var(--forest-900);
+}
+::selection {
+  background: var(--gold-soft);
+}
+
+/* ---- Light / Dark / System switch ------------------------------------------------------ */
+.theme-switch {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.theme-switch__btn {
+  font: inherit;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.theme-switch__btn--on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 15%);
+  font-weight: 650;
+}
+@media (max-width: 700px) {
+  .theme-switch__label {
+    display: none;
+  }
+}
+.login__side {
+  position: relative;
+}
+.login__theme {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}

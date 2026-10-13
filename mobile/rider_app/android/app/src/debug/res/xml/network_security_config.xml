@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DEBUG BUILDS ONLY: lets the app reach the API on your computer over plain HTTP
+     (the emulator's 10.0.2.2, or your PC's address on the same Wi-Fi). Release
+     builds do not include this file and only talk HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

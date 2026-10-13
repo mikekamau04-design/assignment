@@ -1,0 +1,73 @@
+# Phase 9 rider dispatch and delivery - REST Client.
+# Needs: npm run seed:demo (demo rider), a PAID order where a shop has accepted (see orders.http).
+@baseUrl = http://localhost:4000/api/v1
+
+### Rider signs in and goes online near Westlands
+# @name rider
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.rider@africart.test", "password": "Demo2026pass", "app": "RIDER" }
+
+###
+POST {{baseUrl}}/riders/me/online
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "lat": -1.2700, "lng": 36.8120 }
+
+### Any offer for me? (dispatch runs every 10 s and right after a shop accepts)
+# @name offer
+GET {{baseUrl}}/deliveries/offer
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+
+### Accept it
+POST {{baseUrl}}/deliveries/offers/{{offer.response.body.data.offerId}}/accept
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{}
+
+### My current delivery: stops in order (customer address appears after all pickups)
+# @name current
+GET {{baseUrl}}/deliveries/current
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+
+### Arrived at the first shop
+POST {{baseUrl}}/deliveries/{{current.response.body.data.deliveryId}}/stops/{{current.response.body.data.stops[0].stopId}}/arrived
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{}
+
+### Collected: type the 4-digit code shown in that shop's vendor app
+POST {{baseUrl}}/deliveries/{{current.response.body.data.deliveryId}}/stops/{{current.response.body.data.stops[0].stopId}}/picked-up
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "pickupCode": "0000" }
+
+### (repeat arrived / picked-up for each shop, then:)
+POST {{baseUrl}}/deliveries/{{current.response.body.data.deliveryId}}/depart
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{}
+
+### Hand-over: the customer's 4-digit PIN from their tracking screen
+POST {{baseUrl}}/deliveries/{{current.response.body.data.deliveryId}}/complete
+Authorization: Bearer {{rider.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "pin": "0000" }
+
+### --- Customer: live tracking (rider, position, ETA estimate, PIN) ---
+# @name customer
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.customer@africart.test", "password": "Demo2026pass", "app": "CUSTOMER" }
+
+###
+GET {{baseUrl}}/orders/REPLACE_WITH_ORDER_ID/tracking
+Authorization: Bearer {{customer.response.body.data.tokens.accessToken}}

@@ -1,0 +1,18 @@
+# Only what the images need is sent to Docker; secrets and local data never are.
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+**/coverage
+**/dist
+**/*.tsbuildinfo
+backend/.devdb*
+backend/uploads
+backend/logs
+deploy/.env
+deploy/backups
+mobile
+.git
+.github
+.vscode
+docs/phases

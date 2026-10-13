@@ -1,0 +1,55 @@
+# Phase 6 rider system - REST Client.
+# Registration is multipart with photos; see requests/vendor.http for the multipart layout.
+# Fields: fullName, email, phone, password, nationalId, vehicleType (MOTORBIKE|BICYCLE|CAR|VAN|TUK_TUK),
+#         plateNumber, drivingLicenceNo, vehicleMake, vehicleColor, countyId, lat, lng,
+#         acceptTerms=true, locationConsent=true
+# Files:  nationalIdFront, nationalIdBack, profilePhoto, drivingLicence (not for bicycles)
+@baseUrl = http://localhost:4000/api/v1
+
+### Sign in to the rider app
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "0712345678", "password": "YourPassword1", "app": "RIDER" }
+
+### My rider account (status, availability, report interval)
+GET {{baseUrl}}/riders/me
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### GO ONLINE (only after an admin has verified you)
+POST {{baseUrl}}/riders/me/online
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "lat": -1.2864, "lng": 36.8219 }
+
+### Send a batch of GPS points (the app does this every reportEverySeconds)
+POST {{baseUrl}}/riders/me/location
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "points": [ { "lat": -1.2850, "lng": 36.8230, "recordedAt": "2026-09-30T10:00:00Z", "speed": 7.5, "heading": 45, "accuracy": 10 } ] }
+
+### GO OFFLINE (stops tracking and deletes the stored position)
+POST {{baseUrl}}/riders/me/offline
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### --- Admin ---
+# @name admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "you@example.com", "password": "YourPassword1", "app": "ADMIN" }
+
+### Riders awaiting verification
+GET {{baseUrl}}/admin/riders?status=PENDING_VERIFICATION
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Live rider map (Nairobi)
+GET {{baseUrl}}/admin/riders/map?countyId=47
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Best available riders near a point
+GET {{baseUrl}}/admin/riders/nearest?lat=-1.2921&lng=36.8219&radiusKm=10
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}

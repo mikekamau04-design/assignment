@@ -1,0 +1,52 @@
+# Phase 3 authentication - open in VS Code with the REST Client extension.
+# Run requests top to bottom. Codes appear in the API terminal (EMAIL_PROVIDER=log).
+@baseUrl = http://localhost:4000/api/v1
+
+### Counties (for the registration form)
+GET {{baseUrl}}/locations/counties
+
+### Sub-counties of Nairobi (47)
+GET {{baseUrl}}/locations/counties/47/sub-counties
+
+### Register a customer
+# @name register
+POST {{baseUrl}}/auth/register/customer
+Content-Type: application/json
+
+{
+  "fullName": "Wanjiku Kamau",
+  "email": "wanjiku@example.com",
+  "phone": "0712 345 678",
+  "password": "Karibu2026x",
+  "countyId": 47,
+  "acceptTerms": true,
+  "locationConsent": true
+}
+
+### Verify email - replace 123456 with the code printed in the API terminal
+POST {{baseUrl}}/auth/email/verify
+Authorization: Bearer {{register.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "code": "123456" }
+
+### Sign in with the phone number
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "0712345678", "password": "Karibu2026x", "app": "CUSTOMER" }
+
+### Who am I?
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}
+
+### Refresh tokens (the old refresh token stops working)
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{login.response.body.data.tokens.refreshToken}}" }
+
+### Sign out
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{login.response.body.data.tokens.accessToken}}

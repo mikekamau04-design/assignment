@@ -1,0 +1,57 @@
+# Phase 13 admin API - REST Client.
+# Needs: the API running and an admin (npm run seed:super-admin).
+@baseUrl = http://localhost:4000/api/v1
+
+### Admin signs in (as a mobile-style client: the refresh token is in the body)
+# @name admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "you@example.com", "password": "your-password", "app": "ADMIN" }
+
+### Dashboard home
+GET {{baseUrl}}/admin/dashboard
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Find a user by name, email or phone
+# @name users
+GET {{baseUrl}}/admin/users?q=demo&limit=5
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### One user's account
+GET {{baseUrl}}/admin/users/{{users.response.body.data[0].id}}
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Suspend shopping only (they can still sign in)
+POST {{baseUrl}}/admin/users/{{users.response.body.data[0].id}}/suspend
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "scope": "CUSTOMER", "reason": "Testing the suspension flow" }
+
+### Reactivate
+POST {{baseUrl}}/admin/users/{{users.response.body.data[0].id}}/reactivate
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "scope": "CUSTOMER", "reason": "Test finished" }
+
+### Audit log: what happened to that user
+GET {{baseUrl}}/admin/audit-logs?targetId={{users.response.body.data[0].id}}
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Verify the audit log has not been tampered with
+GET {{baseUrl}}/admin/audit-logs/verify
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Shop sales report (last 30 days) as a table
+GET {{baseUrl}}/admin/reports/shop-sales
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### ...and as CSV (audited)
+GET {{baseUrl}}/admin/reports/shop-sales?format=csv
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Settings (read-only for admins)
+GET {{baseUrl}}/admin/settings
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}

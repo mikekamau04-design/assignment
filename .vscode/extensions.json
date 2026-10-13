@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "Dart-Code.flutter",
+    "Dart-Code.dart-code",
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "eamodio.gitlens",
+    "humao.rest-client",
+    "ms-ossdata.vscode-pgsql",
+    "redhat.vscode-yaml",
+    "usernamehw.errorlens",
+    "EditorConfig.EditorConfig",
+    "bierner.markdown-mermaid",
+    "mikestead.dotenv"
+  ]
+}

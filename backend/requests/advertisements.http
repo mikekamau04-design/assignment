@@ -1,0 +1,86 @@
+# Phase 12 advertisements - REST Client.
+# Needs: the API running and an admin account (npm run seed:super-admin).
+# Creating an ad needs an image upload: put any JPEG/PNG next to this file as ad.png.
+@baseUrl = http://localhost:4000/api/v1
+
+### What the customer app's splash screen gets in Nairobi (no sign-in needed)
+GET {{baseUrl}}/advertisements?placement=SPLASH&lat=-1.2864&lng=36.8219
+
+### In-app ads for the Home screen, for a customer who picked Nakuru county
+GET {{baseUrl}}/advertisements?placement=IN_APP&slot=HOME&countyId=32
+
+### Admin signs in
+# @name admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "you@example.com", "password": "your-password", "app": "ADMIN" }
+
+### Create a Nairobi + Nakuru splash ad (saved as a draft)
+# @name ad
+POST {{baseUrl}}/admin/advertisements
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+Content-Type: multipart/form-data; boundary=AfriCartBoundary
+
+--AfriCartBoundary
+Content-Disposition: form-data; name="title"
+
+Weekend Deals
+--AfriCartBoundary
+Content-Disposition: form-data; name="placement"
+
+SPLASH
+--AfriCartBoundary
+Content-Disposition: form-data; name="targeting"
+
+COUNTY
+--AfriCartBoundary
+Content-Disposition: form-data; name="countyIds"
+
+47,32
+--AfriCartBoundary
+Content-Disposition: form-data; name="startsAt"
+
+2026-10-01T00:00:00+03:00
+--AfriCartBoundary
+Content-Disposition: form-data; name="endsAt"
+
+2026-12-31T23:59:00+03:00
+--AfriCartBoundary
+Content-Disposition: form-data; name="displaySeconds"
+
+6
+--AfriCartBoundary
+Content-Disposition: form-data; name="image"; filename="ad.png"
+Content-Type: image/png
+
+< ./ad.png
+--AfriCartBoundary--
+
+### Activate it
+POST {{baseUrl}}/admin/advertisements/{{ad.response.body.data.id}}/activate
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{}
+
+### Record an impression (what the app sends after showing it)
+POST {{baseUrl}}/advertisements/{{ad.response.body.data.id}}/events
+Content-Type: application/json
+
+{ "event": "IMPRESSION", "countyId": 47 }
+
+### Statistics
+GET {{baseUrl}}/admin/advertisements/{{ad.response.body.data.id}}/stats
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Live ads only
+GET {{baseUrl}}/admin/advertisements?state=LIVE
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Deactivate (with a reason for the audit log)
+POST {{baseUrl}}/admin/advertisements/{{ad.response.body.data.id}}/deactivate
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "reason": "Client paused the campaign" }

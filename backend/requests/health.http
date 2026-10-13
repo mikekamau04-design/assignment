@@ -1,0 +1,11 @@
+# Open in VS Code with the REST Client extension and click "Send Request".
+@baseUrl = http://localhost:4000/api/v1
+
+### Liveness - the API process is running
+GET {{baseUrl}}/health
+
+### Readiness - the API can reach PostgreSQL
+GET {{baseUrl}}/health/ready
+
+### Unknown route - should return 404 ROUTE_NOT_FOUND in the standard error envelope
+GET {{baseUrl}}/does-not-exist

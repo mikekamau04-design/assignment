@@ -1,0 +1,111 @@
+# Phase 5 vendor system - REST Client.
+# Put two small photos next to this file named id-front.jpg and id-back.jpg first.
+@baseUrl = http://localhost:4000/api/v1
+
+### Is the shop name free?
+GET {{baseUrl}}/vendors/shop-name-availability?name=Mama Njeri Groceries
+
+### Register a vendor (multipart form with ID photos)
+# @name register
+POST {{baseUrl}}/auth/register/vendor
+Content-Type: multipart/form-data; boundary=AfriCartBoundary
+
+--AfriCartBoundary
+Content-Disposition: form-data; name="fullName"
+
+Achieng Otieno
+--AfriCartBoundary
+Content-Disposition: form-data; name="email"
+
+achieng.shop@example.com
+--AfriCartBoundary
+Content-Disposition: form-data; name="phone"
+
+0722 000 111
+--AfriCartBoundary
+Content-Disposition: form-data; name="password"
+
+Biashara2026
+--AfriCartBoundary
+Content-Disposition: form-data; name="nationalId"
+
+23456789
+--AfriCartBoundary
+Content-Disposition: form-data; name="shopName"
+
+Achieng Fresh Produce
+--AfriCartBoundary
+Content-Disposition: form-data; name="categoryId"
+
+2
+--AfriCartBoundary
+Content-Disposition: form-data; name="lat"
+
+-1.2921
+--AfriCartBoundary
+Content-Disposition: form-data; name="lng"
+
+36.7822
+--AfriCartBoundary
+Content-Disposition: form-data; name="addressText"
+
+Kilimani, Argwings Kodhek Road
+--AfriCartBoundary
+Content-Disposition: form-data; name="acceptTerms"
+
+true
+--AfriCartBoundary
+Content-Disposition: form-data; name="nationalIdFront"; filename="id-front.jpg"
+Content-Type: image/jpeg
+
+< ./id-front.jpg
+--AfriCartBoundary
+Content-Disposition: form-data; name="nationalIdBack"; filename="id-back.jpg"
+Content-Type: image/jpeg
+
+< ./id-back.jpg
+--AfriCartBoundary--
+
+### My vendor account (status is PENDING_APPROVAL until an admin approves)
+GET {{baseUrl}}/vendors/me
+Authorization: Bearer {{register.response.body.data.tokens.accessToken}}
+
+### Opening hours: Mon-Sat 08:00-20:00, closed Sunday
+PUT {{baseUrl}}/vendors/me/shop/hours
+Authorization: Bearer {{register.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "hours": [
+  { "dayOfWeek": 0, "opens": "08:00", "closes": "20:00", "closed": true },
+  { "dayOfWeek": 1, "opens": "08:00", "closes": "20:00" },
+  { "dayOfWeek": 2, "opens": "08:00", "closes": "20:00" },
+  { "dayOfWeek": 3, "opens": "08:00", "closes": "20:00" },
+  { "dayOfWeek": 4, "opens": "08:00", "closes": "20:00" },
+  { "dayOfWeek": 5, "opens": "08:00", "closes": "20:00" },
+  { "dayOfWeek": 6, "opens": "08:00", "closes": "20:00" }
+] }
+
+### Preview a theme (shows contrast problems and suggested fixes)
+POST {{baseUrl}}/vendors/me/theme/preview
+Authorization: Bearer {{register.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "primaryColor": "#123456", "textColor": "#CCCCCC", "backgroundColor": "#FFFFFF" }
+
+### --- Admin (sign in with the Super Admin from `npm run seed:super-admin`) ---
+# @name admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "you@example.com", "password": "YourPassword1", "app": "ADMIN" }
+
+### Pending vendor applications
+GET {{baseUrl}}/admin/vendors?status=PENDING_APPROVAL
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### Approve (replace the id)
+POST {{baseUrl}}/admin/vendors/REPLACE_WITH_VENDOR_ID/approve
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{ "note": "ID and permit verified" }

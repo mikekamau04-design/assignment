@@ -1,0 +1,76 @@
+# Phase 10 payments, wallets and finance - REST Client.
+# Needs: npm run seed:demo, the API running with PAYMENT_PROVIDER=simulated, and an unpaid
+# order (run the checkout request in orders.http first and copy its id below).
+@baseUrl = http://localhost:4000/api/v1
+@orderId = paste-the-order-id-here
+
+### Customer signs in
+# @name customer
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.customer@africart.test", "password": "Demo2026pass", "app": "CUSTOMER" }
+
+### Pay with M-Pesa (simulated). Change the key for every new attempt.
+# A phone ending 0001 = cancelled, 0002 = no balance, 0003 = timeout, 0009 = never answered.
+# @name pay
+POST {{baseUrl}}/payments/mpesa/stk-push
+Authorization: Bearer {{customer.response.body.data.tokens.accessToken}}
+Idempotency-Key: pay-demo-0001
+Content-Type: application/json
+
+{ "orderId": "{{orderId}}", "phone": "0711223344" }
+
+### Poll the status (after ~10 s it is confirmed with the simulated M-Pesa)
+GET {{baseUrl}}/payments/{{pay.response.body.data.paymentId}}
+Authorization: Bearer {{customer.response.body.data.tokens.accessToken}}
+
+### Vendor wallet (earnings arrive when the order is delivered)
+# @name vendor
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "demo.vendor1@africart.test", "password": "Demo2026pass", "app": "VENDOR" }
+
+###
+GET {{baseUrl}}/wallets/me
+Authorization: Bearer {{vendor.response.body.data.tokens.accessToken}}
+
+### Withdraw KES 100 to the vendor's own registered phone
+POST {{baseUrl}}/wallets/me/withdrawals
+Authorization: Bearer {{vendor.response.body.data.tokens.accessToken}}
+Idempotency-Key: withdraw-demo-0001
+Content-Type: application/json
+
+{ "amountCents": 10000 }
+
+###
+GET {{baseUrl}}/wallets/me/withdrawals
+Authorization: Bearer {{vendor.response.body.data.tokens.accessToken}}
+
+### Admin finance (sign in as the Super Admin you created with npm run seed:super-admin)
+# @name admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "identifier": "you@example.com", "password": "your-password", "app": "ADMIN" }
+
+###
+GET {{baseUrl}}/admin/finance/summary
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+###
+GET {{baseUrl}}/admin/finance/payments?limit=10
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+###
+GET {{baseUrl}}/admin/finance/transactions?limit=20
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+### CSV export (audited)
+GET {{baseUrl}}/admin/finance/transactions/export
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}
+
+###
+GET {{baseUrl}}/admin/finance/withdrawals?status=REQUESTED
+Authorization: Bearer {{admin.response.body.data.tokens.accessToken}}

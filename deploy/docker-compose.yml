@@ -1,0 +1,164 @@
+# AfriCart on one server (Option C in docs/04-deployment.md): a VPS with Docker.
+#   cd deploy
+#   cp .env.example .env        # then fill it in (npm run secrets:generate helps)
+#   docker compose up -d --build
+# Each `up` first applies new migrations (forward-only) and the reference data, then
+# starts the API. See docs/phases/PHASE-18.md for the full go-live procedure.
+
+name: africart
+
+x-api-environment: &api-environment
+  NODE_ENV: production
+  DATABASE_URL: postgres://africart_app:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/africart
+  DB_SSL: 'true'
+  DB_SSL_CA: /certs/ca.crt
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+  # One proxy (Caddy) in front of the API.
+  TRUST_PROXY: ${TRUST_PROXY:-1}
+
+services:
+  # One-off: a private certificate authority and the database's TLS certificate.
+  db-certs:
+    image: alpine:3.22
+    command: ['/bin/sh', '/scripts/db-certs.sh']
+    volumes:
+      - dbcerts:/certs
+      - ./scripts:/scripts:ro
+    restart: 'no'
+
+  db:
+    image: postgis/postgis:18-3.6
+    depends_on:
+      db-certs:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: africart_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: africart
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/certs/server.crt
+      - -c
+      - ssl_key_file=/certs/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+    volumes:
+      - dbdata:/var/lib/postgresql
+      - dbcerts:/certs:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U africart_app -d africart']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    shm_size: 256mb
+
+  redis:
+    image: redis:8-alpine
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD}', '--appendonly', 'yes']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    restart: unless-stopped
+
+  # Runs on every `up`: pending migrations, then reference data (never overwrites settings).
+  migrate:
+    image: ${API_IMAGE:-africart-api}
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    env_file: .env
+    environment: *api-environment
+    command: ['sh', '-c', 'node scripts/migrate.js && node scripts/seed.js']
+    volumes:
+      - dbcerts:/certs:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    image: ${API_IMAGE:-africart-api}
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    env_file: .env
+    environment: *api-environment
+    volumes:
+      - dbcerts:/certs:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    secrets:
+      - source: firebase
+        target: /run/secrets/firebase.json
+    deploy:
+      replicas: ${API_REPLICAS:-2}
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+  web:
+    image: ${WEB_IMAGE:-africart-web}
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?set ADMIN_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+      MEDIA_ORIGIN: ${MEDIA_ORIGIN:?set MEDIA_ORIGIN}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # Nightly compressed database dumps, kept 14 days in deploy/backups (copy them off
+  # the server too: docs/phases/PHASE-18.md).
+  backup:
+    image: postgis/postgis:18-3.6
+    entrypoint: ['/bin/sh', '/scripts/backup-loop.sh']
+    environment:
+      PGHOST: db
+      PGUSER: africart_app
+      PGDATABASE: africart
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /certs/ca.crt
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+      - ./scripts:/scripts:ro
+      - dbcerts:/certs:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+secrets:
+  # The Firebase service-account key (deploy/secrets/firebase.json, git-ignored).
+  firebase:
+    file: ${FIREBASE_SERVICE_ACCOUNT_FILE:-./secrets/firebase.json}
+
+volumes:
+  dbdata:
+  dbcerts:
+  redisdata:
+  caddydata:
+  caddyconfig:
