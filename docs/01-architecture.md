@@ -48,7 +48,7 @@
 |---|---|---|
 | Mobile | Flutter 3.x, Dart 3 | One codebase for Android + iOS (spec). |
 | Mobile state / routing / HTTP | Riverpod, go_router, Dio | Widely used, testable, and well documented for beginners. |
-| Mobile maps | `google_maps_flutter` (client key restricted to app ID) | Best coverage of Kenyan roads and addresses. The provider is swappable on the backend. |
+| Maps | OpenStreetMap: `flutter_map` in the apps, Leaflet in the dashboard (UPDATE-4) | No API key, nothing secret in the apps. The tile server is set at build time (`MAP_TILE_URL`), so a paid provider can replace OpenStreetMap's public servers for a busy release. |
 | Mobile secure storage | `flutter_secure_storage` | Refresh tokens go in the Android Keystore / iOS Keychain. |
 | Push | Firebase Cloud Messaging | Spec. Works on Android and iOS (via APNs). |
 | Web dashboard | React 19 + TypeScript + Vite, TanStack Query, TanStack Table, Recharts, MapLibre | Fast, typed and widely used. Charts and maps are covered for the Data & Intelligence screens. |

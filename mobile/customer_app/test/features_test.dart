@@ -8,6 +8,7 @@ import 'support.dart';
 /// Hot right now, recent searches, the Categories tab, the floating cart,
 /// Light/Dark/System and Sign in with Google (with the phone step).
 void main() {
+  osmTilesEnabled = false; // no network in tests: maps draw pins only
   Map<String, Object?> hot(String id, String name, int sold) => {...productJson(id: id, name: name), 'soldLast30Days': sold};
 
   testWidgets('home shows what is hot near you, with how many sold', (tester) async {

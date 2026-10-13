@@ -9,7 +9,7 @@
 
 ## Rules for all three apps
 
-- **No secrets in Dart code.** The API address comes from `--dart-define=API_BASE_URL=...`. The Google Maps key lives in `android/local.properties` (git-ignored) and is restricted to the app ID.
+- **No secrets in Dart code.** The API address comes from `--dart-define=API_BASE_URL=...`. Maps use OpenStreetMap, which needs no key.
 - Refresh tokens are kept only in `flutter_secure_storage` (Android Keystore / iOS Keychain). Access tokens stay in memory.
 - Location is requested only when a feature needs it, after an explanation screen that comes **before** the operating system's prompt.
 - Shared widgets, theme and API code live in `africart_core`. They are never copy-pasted between apps.
@@ -40,7 +40,7 @@ flutter build web --no-web-resources-cdn --dart-define=API_BASE_URL=http://local
 - **Vendor app:** sign in as `demo.vendor1@africart.test` / `Demo2026pass` (Mama Njeri Groceries), or register a new shop. A new shop waits for an admin to approve it in the dashboard. Use port 8091 for its web build, and add it to `CORS_ORIGINS` too.
 - **Rider app:** sign in as `demo.rider@africart.test` / `Demo2026pass` (verified, Nairobi) and go online near the demo shops (Nairobi CBD). When a shop accepts a paid order, the request appears within seconds. A new rider waits for an admin to verify them. Use port 8092 for its web build (add it to `CORS_ORIGINS`). In a browser, location comes from the browser (or Edge DevTools → Sensors).
 - **Location on real phones (rider app):** shared only while online. Android shows a permanent "You are online" notification while sharing; there is no "allow all the time" permission.
-- **Maps:** the rider-tracking map needs a Google Maps key. Put `MAPS_API_KEY=...` in `android/local.properties`, then build with `--dart-define=MAPS_ENABLED=true`. Without a key, the app shows the rider's position as a card with a "See on a map" link.
+- **Maps:** OpenStreetMap everywhere (`flutter_map`), no API key. The customer app shows shops on a map and a live delivery map; the seller app pins a shop or branch on a map; the rider app shows the trip on a map and opens directions in the phone's own maps app. OpenStreetMap's public tiles suit development and light use only: for a busy release, set a tile provider with `--dart-define=MAP_TILE_URL=https://.../{z}/{x}/{y}.png` (see [UPDATE-4](../docs/phases/UPDATE-4-OPENSTREETMAP.md)).
 - **Paying in development:** the API uses the simulated M-Pesa. After you tap *Pay*, the payment confirms by itself within about 30 seconds, just as if the customer had entered their PIN. The last four digits of the paying phone number choose other outcomes: `0001` the customer cancels, `0002` not enough balance, `0003` no answer, `0009` never answered.
 - **Verification codes in development:** emails are printed in the API's terminal (`EMAIL_PROVIDER=log`).
 

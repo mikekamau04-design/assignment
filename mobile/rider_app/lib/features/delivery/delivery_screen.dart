@@ -45,10 +45,10 @@ class DeliveryScreen extends ConsumerWidget {
             children: [
               _Summary(delivery: d!),
               Gap.m,
-              _RouteMap(delivery: d),
-              Gap.m,
               for (final s in d.pickups) _PickupCard(delivery: d, stop: s),
               if (d.dropoff != null) _DropoffCard(delivery: d, stop: d.dropoff!),
+              Gap.m,
+              _RouteMap(delivery: d),
             ],
           ),
         ),

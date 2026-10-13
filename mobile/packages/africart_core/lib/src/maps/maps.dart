@@ -47,6 +47,10 @@ const nairobi = GeoPoint(-1.2864, 36.8219);
 /// Whether map tiles are downloaded. Widget tests turn this off (no network there).
 bool osmTilesEnabled = true;
 
+/// Where map tiles come from. OpenStreetMap's own servers are fine for development and
+/// light use; a busy release sets a tile provider here (--dart-define=MAP_TILE_URL=...).
+const mapTileUrl = String.fromEnvironment('MAP_TILE_URL', defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+
 /// A map with pins (and an optional route), framed to show every pin.
 class OsmMap extends StatelessWidget {
   const OsmMap({super.key, required this.pins, this.path = const [], this.onTap, this.zoom = 15, this.semanticLabel = 'Map'});
@@ -77,8 +81,7 @@ class OsmMap extends StatelessWidget {
       child: FlutterMap(
         options: options,
         children: [
-          if (osmTilesEnabled)
-            TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'africart.app'),
+          if (osmTilesEnabled) TileLayer(urlTemplate: mapTileUrl, userAgentPackageName: 'africart.app'),
           if (path.length > 1)
             PolylineLayer(
               polylines: [
@@ -102,11 +105,32 @@ class OsmMap extends StatelessWidget {
                 ),
             ],
           ),
-          const SimpleAttributionWidget(source: Text('OpenStreetMap contributors')),
+          const _Credit(),
         ],
       ),
     );
   }
+}
+
+/// "© OpenStreetMap contributors", as the map data licence requires; shrinks on small maps.
+class _Credit extends StatelessWidget {
+  const _Credit();
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.bottomRight,
+    child: Container(
+      margin: const EdgeInsets.all(4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(4)),
+      child: const Text(
+        '© OpenStreetMap contributors',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 10, color: Colors.black87),
+      ),
+    ),
+  );
 }
 
 class _Pin extends StatelessWidget {

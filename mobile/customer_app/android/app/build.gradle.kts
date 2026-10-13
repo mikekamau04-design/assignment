@@ -45,7 +45,6 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // Google Maps key, restricted in Google Cloud to this app ID and its signing certificate.
     }
 
     signingConfigs {

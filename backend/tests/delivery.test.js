@@ -147,6 +147,11 @@ describe('the delivery: one rider, every shop, then the customer', () => {
     expect(track.riderLocation).toMatchObject({ lat: expect.any(Number), lng: expect.any(Number) });
     expect(track.eta).toMatchObject({ isEstimate: true });
     expect(track.deliveryPin).toMatch(/^\d{4}$/);
+    // Map pins: each shop to collect from, and the customer's own address.
+    expect(track.stops.every((st) => typeof st.location.lat === 'number' && typeof st.location.lng === 'number')).toBe(
+      true,
+    );
+    expect(track.dropoff).toMatchObject({ lat: expect.any(Number), lng: expect.any(Number) });
 
     // Vendors see who is coming and the code the rider must type in.
     const gv = await vendorView(grocer, o.grocerPart);

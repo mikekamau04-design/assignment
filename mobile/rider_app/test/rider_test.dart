@@ -158,6 +158,7 @@ Future<FakeApi> startRiderApp(WidgetTester tester, Map<String, FakeHandler> rout
 }
 
 void main() {
+  osmTilesEnabled = false; // no network in tests: maps draw pins only
   testWidgets('a rider being verified cannot go online, and sees why', (tester) async {
     await startRiderApp(tester, riderRoutes(rider: riderJson(status: 'PENDING_VERIFICATION')));
     expect(find.text('Your documents are being checked'), findsOneWidget);

@@ -11,6 +11,7 @@ Future<void> reveal(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  osmTilesEnabled = false; // no network in tests: maps draw pins only
   group('signing in', () {
     testWidgets('a new visitor sees the welcome screen, and sign-in errors are explained', (tester) async {
       final api = await startApp(tester, {

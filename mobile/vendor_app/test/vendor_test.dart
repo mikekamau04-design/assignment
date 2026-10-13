@@ -119,6 +119,7 @@ Future<FakeApi> startVendorApp(WidgetTester tester, Map<String, FakeHandler> rou
 }
 
 void main() {
+  osmTilesEnabled = false; // no network in tests: maps draw pins only
   testWidgets('the dashboard shows the open switch, today’s numbers and the new order', (tester) async {
     await startVendorApp(tester, vendorRoutes());
     expect(find.text('Mama Njeri Groceries'), findsWidgets);

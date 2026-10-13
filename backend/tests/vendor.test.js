@@ -284,6 +284,22 @@ describe('vendor approval lifecycle', () => {
     return card ? (card.openNow ? 'OPEN' : 'LISTED_CLOSED') : 'HIDDEN';
   };
 
+  it('pins every shop on the admin map with its state, for admins only', async () => {
+    const map = await asAdmin('get', '/vendors/map');
+    expect(map.status).toBe(200);
+    const pin = map.body.data.find((s) => s.id === vendor.shop.id);
+    expect(pin).toMatchObject({
+      name: vendor.shop.name,
+      vendorId: expect.any(String),
+      state: 'PENDING',
+      location: { lat: expect.closeTo(PLACES.westlands.lat, 5), lng: expect.closeTo(PLACES.westlands.lng, 5) },
+    });
+    const otherCounty = await asAdmin('get', '/vendors/map').query({ countyId: 1 });
+    expect(otherCounty.body.data.map((s) => s.id)).not.toContain(vendor.shop.id); // Westlands is Nairobi (47)
+    const asCustomer = await request(app).get('/api/v1/admin/vendors/map').set(bearer(customer.token));
+    expect(asCustomer.status).toBe(403);
+  });
+
   it('lets a pending vendor sign in and prepare the shop, but not open it', async () => {
     const me = await asVendor('get', '/me');
     expect(me.body.data.status).toBe('PENDING_APPROVAL');
