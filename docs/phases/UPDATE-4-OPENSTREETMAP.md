@@ -4,7 +4,7 @@
 |---|---|
 | **Asked for** | "For the maps use OpenStreetMap and pin demo locations." |
 | **Result** | Every map in AfriCart now uses OpenStreetMap: the dashboard, the customer app, the seller app and the rider app. Google Maps is removed, so no map API key exists anywhere. The demo shops and the demo rider show as pins. |
-| **Tests** | All pass: API 496 (new: shop map, tracking locations), dashboard 36 (2 new), shared 17 (3 new), customer 20, seller 13, rider 14. Every API endpoint has a passing recorded example (275). |
+| **Tests** | All pass: API 496 (new: shop map, tracking locations), dashboard 36 (2 new), shared 17 (3 new), customer 20, seller 13, rider 14. Every API endpoint has a passing recorded example (275). Checked in Edge: the Live map (all counties, then Nairobi), vendor detail, the customer's shops map, shop sheet, address picker and tracking, the seller's shop map and branch picker, and the rider's trip map on a real test delivery. |
 
 ## Where the maps are
 
@@ -14,7 +14,7 @@
 | Dashboard | Vendor detail | The shop, or every branch with its approval state |
 | Dashboard | Rider detail | The last known position |
 | Dashboard | Delivery detail | Numbered pickups (grey once collected), the drop-off, the rider (live) and the route still to go |
-| Customer | Home → "Shops near you" → **Map** | You, and the shops near you (grey when closed). Tap a shop to see its card and open it. |
+| Customer | Home → the **map button** in the top bar (also "Map" beside "Shops near you") | You, and the shops near you (grey when closed). Tap a shop to see its card and open it. |
 | Customer | Track your order | Numbered shops to collect from, your address, the rider, and the route |
 | Customer | New address | **Choose on the map**, as an alternative to "Use my location", plus a preview of the pin |
 | Seller | Branches → New branch | **Choose it on the map**, plus a preview |

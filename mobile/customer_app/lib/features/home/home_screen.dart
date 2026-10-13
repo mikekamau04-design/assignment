@@ -58,6 +58,11 @@ class HomeScreen extends ConsumerWidget {
         ),
         actions: [
           IconButton(
+            tooltip: 'Shops on the map',
+            onPressed: () => context.push('/shops-map'),
+            icon: const Icon(Icons.map_outlined),
+          ),
+          IconButton(
             tooltip: 'Notifications',
             onPressed: () => context.push('/notifications'),
             icon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.notifications_none_rounded)),

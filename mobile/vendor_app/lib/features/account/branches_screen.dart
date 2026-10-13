@@ -233,7 +233,9 @@ class _AddBranchScreenState extends ConsumerState<AddBranchScreen> {
               child: ListTile(
                 leading: Icon(_point == null ? Icons.my_location_rounded : Icons.check_circle_rounded),
                 title: Text(_point == null ? 'Branch location' : 'Location pinned${_county == null ? '' : ' · ${_county!.name} County'}'),
-                subtitle: const Text('Use your phone’s location while standing at the branch'),
+                subtitle: Text(
+                  _point == null ? 'Use your phone’s location while standing at the branch' : 'Tap to use your phone’s location instead',
+                ),
                 trailing: _locating
                     ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.chevron_right_rounded),
