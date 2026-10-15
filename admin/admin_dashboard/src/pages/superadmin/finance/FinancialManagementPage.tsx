@@ -97,6 +97,11 @@ function OverviewTab({ onOpen }: { onOpen: (tab: Tab) => void }) {
           <div className="stats">
             <Stat title="Net AfriCart revenue" value={ksh(s.confirmed.netAfricartRevenueCents)} note="Confirmed only (after delivery)" />
             <Stat
+              title="Card fees paid by AfriCart"
+              value={ksh(s.confirmed.cardFeesCents ?? 0)}
+              note={`Net after card fees: ${ksh(s.confirmed.netAfterCardFeesCents ?? s.confirmed.netAfricartRevenueCents)}`}
+            />
+            <Stat
               title="Completed order value"
               value={ksh(s.confirmed.completedOrderValueCents)}
               note={`${count(s.confirmed.completedOrders)} delivered orders`}

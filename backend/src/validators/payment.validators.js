@@ -15,6 +15,11 @@ module.exports = {
     // Optional: pay from another Kenyan number (e.g. a family member's M-Pesa).
     phone: f.kenyanPhone.optional(),
   }),
+  card: z.strictObject({ orderId: f.uuid }),
+  // Flutterwave adds status and transaction_id too; only tx_ref is used (the rest is re-read from Flutterwave).
+  cardReturn: z.object({ tx_ref: f.uuid }),
+  testCardParams: z.object({ txRef: f.uuid }),
+  testCardOutcome: z.strictObject({ outcome: z.enum(['approve', 'decline', 'cancel']) }),
   paymentParams: z.object({ id: f.uuid }),
   callbackParams: z.object({ token: z.string().max(200) }),
   withdraw: z.strictObject({ amountCents }),

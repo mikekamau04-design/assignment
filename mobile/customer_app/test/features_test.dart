@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:africart_core/africart_core.dart';
 import 'package:customer_app/data/google_sign_in.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:customer_app/features/checkout/payment_screen.dart';
 
 import 'support.dart';
 
@@ -222,5 +227,89 @@ void main() {
     expect(find.text('Phone charger'), findsOneWidget);
     expect(find.text('Sukuma wiki'), findsNothing);
     expect(api.calls('GET', '/vendors/mama/products').last.uri.queryParameters['categoryId'], '5');
+  });
+
+  testWidgets('pays by card on the secure card page, then waits for the server to confirm', (tester) async {
+    final opened = <String>[];
+    var paid = false;
+    Map<String, Object?> order({required bool paid}) => {
+      'id': 'o1',
+      'orderNumber': 'AFC-2610-CARD01',
+      'status': paid ? 'PAYMENT_CONFIRMED' : 'PENDING_PAYMENT',
+      'paymentStatus': paid ? 'SUCCESSFUL' : 'PENDING',
+      'paidWith': paid ? {'method': 'CARD', 'label': 'Visa •••• 4242'} : null,
+      'placedAt': '2026-10-13T10:00:00Z',
+      'paymentDueAt': '2026-10-13T10:20:00Z',
+      'totals': {'itemsSubtotalCents': 10000, 'deliveryFeeCents': 6000, 'totalCents': 16000},
+      'shops': [],
+      'timeline': [],
+    };
+    Map<String, Object?> payment(String status) => {
+      'paymentId': 'p1',
+      'orderId': 'o1',
+      'method': 'CARD',
+      'status': status,
+      'amountCents': 16000,
+      'card': status == 'SUCCESSFUL' ? 'Visa •••• 4242' : null,
+      'checkoutUrl': status == 'INITIATED' ? 'https://checkout.flutterwave.test/pay/abc' : null,
+    };
+    final api = await startApp(
+      tester,
+      {
+        ...signedInRoutes(),
+        'GET /orders/o1': (_) => (200, ok(order(paid: paid))),
+        'GET /payments/methods': (_) => (
+          200,
+          ok({
+            'mpesa': {'enabled': true},
+            'card': {
+              'enabled': true,
+              'brands': ['VISA', 'MASTERCARD'],
+            },
+          }),
+        ),
+        'POST /payments/card': (_) => (201, ok(payment('INITIATED'))),
+        'GET /payments/p1': (_) => (200, ok(payment(paid ? 'SUCCESSFUL' : 'INITIATED'))),
+      },
+      overrides: [
+        cardPageOpenerProvider.overrideWithValue((url) async {
+          opened.add(url);
+          return true;
+        }),
+      ],
+    );
+    unawaited(GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/pay/o1'));
+    await tester.pumpAndSettle();
+
+    // M-Pesa is the default; the card option names the brands.
+    expect(find.text('How would you like to pay?'), findsOneWidget);
+    expect(find.text('M-Pesa number'), findsOneWidget);
+    expect(find.text('Visa'), findsOneWidget);
+    expect(find.text('Mastercard'), findsOneWidget);
+
+    await tester.tap(find.text('Card'));
+    await tester.pumpAndSettle();
+    expect(find.text('M-Pesa number'), findsNothing);
+    expect(find.textContaining('AfriCart never sees your card number'), findsOneWidget);
+    await tester.tap(find.text('Pay KES 160 by card'));
+    // The waiting spinner never stops, so time is pumped in steps instead of "settle".
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final call = api.calls('POST', '/payments/card').single;
+    expect(call.data, {'orderId': 'o1'});
+    expect(call.headers['Idempotency-Key'], matches(RegExp(r'^[0-9a-f-]{36}$')));
+    expect(opened, ['https://checkout.flutterwave.test/pay/abc']);
+    expect(find.text('Finish paying on the card page'), findsOneWidget);
+    await tester.tap(find.text('Open the card page again'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opened, hasLength(2));
+
+    // The server confirms (after verifying with the card company): the order opens, paid by card.
+    paid = true;
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Visa •••• 4242: Successful'), findsOneWidget);
   });
 }

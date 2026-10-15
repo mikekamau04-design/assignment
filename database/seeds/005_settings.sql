@@ -151,6 +151,8 @@ FROM (VALUES
   -- Payments
   ('payments.prompt_window_seconds', '180', 'INTEGER', 60, 600, 'Payments',
    'After an M-Pesa prompt is sent, the order is held at least this long so the customer can enter their PIN.', false),
+  ('payments.card_window_seconds', '600', 'INTEGER', 120, 1800, 'Payments',
+   'After the card payment page is opened, the order is held at least this long so the customer can finish paying.', false),
 
   -- Finance
   ('withdrawals.min_cents', '10000', 'INTEGER', 100, 10000000, 'Finance',

@@ -22,6 +22,7 @@ const ledger = require('./ledger.service');
 const notifications = require('./notification.service');
 const { transition } = require('./orderStatus.service');
 const payments = require('../providers/payments');
+const cards = require('../providers/cards');
 const logger = require('../utils/logger');
 
 const { debit, credit } = ledger;
@@ -235,10 +236,12 @@ async function updateRefundStatus(c, paymentId) {
   }
 }
 
+const cardName = (r) => require('./payment.service').cardLabel(r) || 'card';
+
 /** Marks a refund paid out: the money leaves AfriCart. */
 async function completeRefund(c, refundId, { providerReference }) {
   const { rows } = await c.query(
-    `SELECT r.*, p.order_id, o.order_number, o.customer_id
+    `SELECT r.*, p.order_id, p.card_brand, p.card_last4, o.order_number, o.customer_id
        FROM refunds r JOIN payments p ON p.id = r.payment_id JOIN orders o ON o.id = p.order_id
       WHERE r.id = $1 FOR UPDATE OF r`,
     [refundId],
@@ -254,7 +257,7 @@ async function completeRefund(c, refundId, { providerReference }) {
     [
       debit(await ledger.systemWallet(c, 'CUSTOMER_REFUNDS'), r.amount_cents, 'REFUND'),
       credit(await ledger.systemWallet(c, 'PAYMENT_CLEARING'), r.amount_cents, 'REFUND', {
-        description: 'Refund paid to M-Pesa',
+        description: r.method === 'CARD' ? 'Refund sent back to the card' : 'Refund paid to M-Pesa',
       }),
     ],
     { reference: providerReference, orderId: r.order_id, paymentId: r.payment_id, refundId },
@@ -264,7 +267,11 @@ async function completeRefund(c, refundId, { providerReference }) {
     app: 'CUSTOMER',
     type: 'REFUND_COMPLETED',
     title: 'Refund sent',
-    body: `KES ${r.amount_cents / 100} for order ${r.order_number} has been sent to your M-Pesa.`,
+    body:
+      r.method === 'CARD'
+        ? `KES ${r.amount_cents / 100} for order ${r.order_number} has been sent back to your ${cardName(r)}. ` +
+          'Banks usually show it within 5 to 10 working days.'
+        : `KES ${r.amount_cents / 100} for order ${r.order_number} has been sent to your M-Pesa.`,
     data: { orderId: r.order_id },
   });
 }
@@ -282,20 +289,33 @@ async function failRefund(c, refundId, reason) {
   });
 }
 
-/** Job: pay out refunds that are owed. */
+/**
+ * Job: pay out refunds that are owed. M-Pesa refunds go to the phone (B2C); card
+ * refunds go back to the same card through the card provider.
+ */
 async function processRefunds({ batch = 25 } = {}) {
   const { rows } = await db.query(
-    `UPDATE refunds SET status = 'PROCESSING'
-      WHERE id IN (SELECT id FROM refunds WHERE status = 'PENDING' ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED)
-      RETURNING id, amount_cents, phone_e164`,
+    `UPDATE refunds r SET status = 'PROCESSING'
+       FROM payments p
+      WHERE p.id = r.payment_id
+        AND r.id IN (SELECT id FROM refunds WHERE status = 'PENDING' ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+      RETURNING r.id, r.amount_cents, r.phone_e164, r.method, p.provider_transaction_id`,
     [batch],
   );
   for (const r of rows) {
     let result;
     try {
-      result = await payments
-        .provider()
-        .payout({ amountCents: r.amount_cents, phone: r.phone_e164, remarks: 'AfriCart refund' });
+      if (r.method === 'CARD') {
+        result = r.provider_transaction_id
+          ? await cards.provider().refund({ transactionId: r.provider_transaction_id, amountCents: r.amount_cents })
+          : { state: 'FAILED', resultDesc: 'The card payment has no provider transaction id' };
+      } else if (!r.phone_e164) {
+        result = { state: 'FAILED', resultDesc: 'No M-Pesa number to refund to' };
+      } else {
+        result = await payments
+          .provider()
+          .payout({ amountCents: r.amount_cents, phone: r.phone_e164, remarks: 'AfriCart refund' });
+      }
     } catch (err) {
       logger.error({ err, refundId: r.id }, 'Refund payout failed');
       result = { state: 'FAILED', resultDesc: err.message };
@@ -310,4 +330,42 @@ async function processRefunds({ batch = 25 } = {}) {
   return rows.length;
 }
 
-module.exports = { settleOrder, createDueRefunds, processRefunds, completeRefund, failRefund, updateRefundStatus };
+/** Job: card refunds take days; ask the card provider how the open ones are going. */
+async function checkCardRefunds({ batch = 25 } = {}) {
+  const { rows } = await db.query(
+    `SELECT id, provider_conversation_id FROM refunds
+      WHERE status = 'PROCESSING' AND method = 'CARD' AND provider_conversation_id IS NOT NULL
+      ORDER BY updated_at LIMIT $1`,
+    [batch],
+  );
+  let done = 0;
+  for (const r of rows) {
+    let result;
+    try {
+      result = await cards.provider().refundStatus(r.provider_conversation_id);
+    } catch (err) {
+      logger.warn({ err, refundId: r.id }, 'Card refund status check failed; will retry');
+      continue;
+    }
+    if (result.state === 'PROCESSING') {
+      await db.query('UPDATE refunds SET updated_at = now() WHERE id = $1', [r.id]);
+      continue;
+    }
+    await db.withTransaction(async (c) => {
+      if (result.state === 'COMPLETED') await completeRefund(c, r.id, { providerReference: result.providerReference });
+      else await failRefund(c, r.id, result.resultDesc || 'Card refund failed');
+    });
+    done += 1;
+  }
+  return done;
+}
+
+module.exports = {
+  settleOrder,
+  createDueRefunds,
+  processRefunds,
+  checkCardRefunds,
+  completeRefund,
+  failRefund,
+  updateRefundStatus,
+};

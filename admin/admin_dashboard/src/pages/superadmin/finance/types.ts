@@ -227,6 +227,8 @@ export interface FinanceSummary {
     revenueAdjustmentsCents: number;
     refundsPaidByAfricartCents: number;
     netAfricartRevenueCents: number;
+    cardFeesCents?: number;
+    netAfterCardFeesCents?: number;
   };
   pending: { orders: number; estimatedRevenueCents: number };
   refunds: { completedCents: number; completed: number; pendingCents: number; pending: number; failedCents: number; failed: number };

@@ -7,6 +7,7 @@ import 'package:customer_app/main.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 typedef Handler = FakeHandler;
@@ -118,6 +119,7 @@ Future<FakeApi> startApp(
   FakePush? push,
   MemoryPreferenceStore? prefs,
   GoogleIdTokens? google,
+  List<Override> overrides = const [],
 }) async {
   final fake = FakeApi(routes);
   final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = fake;
@@ -137,6 +139,7 @@ Future<FakeApi> startApp(
         pushTransportProvider.overrideWithValue(push ?? FakePush(available: false)),
         preferenceStoreProvider.overrideWithValue(prefs ?? MemoryPreferenceStore()),
         googleIdTokensProvider.overrideWithValue(google ?? FakeGoogle(available: false)),
+        ...overrides,
       ],
       retry: (_, _) => null,
       child: const CustomerApp(),

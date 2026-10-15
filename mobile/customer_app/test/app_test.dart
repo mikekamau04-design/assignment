@@ -200,7 +200,7 @@ void main() {
       final checkout = api.calls('POST', '/orders/checkout').single;
       expect(checkout.headers['Idempotency-Key'], matches(RegExp(r'^[0-9a-f-]{36}$')));
       expect(checkout.data, {'addressId': 'a1'});
-      expect(find.text('Pay with M-Pesa'), findsOneWidget);
+      expect(find.text('Pay for your order'), findsOneWidget);
       expect(find.text('Order AFC-2610-TEST01'), findsOneWidget);
       expect(find.text('Pay KES 345'), findsOneWidget);
     });

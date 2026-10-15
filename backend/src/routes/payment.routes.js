@@ -2,13 +2,18 @@
 
 /**
  * Phase 10 routes:
+ *   /payments/methods                     customer app: which ways of paying are available
  *   /payments/mpesa/stk-push              customer app: pay an order (Idempotency-Key required)
+ *   /payments/card                        customer app: pay by Visa/Mastercard (returns the secure card page link)
+ *   /payments/card/webhook                Flutterwave -> AfriCart (public; secret hash header)
+ *   /payments/card/return                 where the card page sends the customer back (public HTML)
  *   /payments/:id                         customer app: payment status (polled while the PIN prompt is open)
  *   /payments/mpesa/callback/:token       Safaricom -> AfriCart (public; secret token in the URL)
  *   /payments/mpesa/b2c-result/:token     Safaricom payout results (public; secret token)
  *   /payments/mpesa/b2c-timeout/:token    Safaricom payout queue timeouts (public; secret token)
  *   /wallets/me...                        vendor and rider apps: balance, earnings, withdrawals
  *   /dev/orders/:id/simulate-payment      DEVELOPMENT ONLY
+ *   /dev/card-checkout/:txRef             DEVELOPMENT ONLY: the test card page (CARD_PROVIDER=simulated)
  * Admin finance routes are in admin.routes.js.
  */
 
@@ -33,6 +38,18 @@ payments.post(
   idempotent('payments.stk-push'),
   pc.stkPush,
 );
+payments.get('/methods', authenticate, requireApp('CUSTOMER'), pc.methods);
+payments.post('/card/webhook', pc.cardWebhook);
+payments.get('/card/return', validate({ query: v.cardReturn }), pc.cardReturn);
+payments.post(
+  '/card',
+  authenticate,
+  requireApp('CUSTOMER'),
+  requireNotSuspended('CUSTOMER'),
+  validate({ body: v.card }),
+  idempotent('payments.card'),
+  pc.card,
+);
 payments.get('/:id', authenticate, requireApp('CUSTOMER'), validate({ params: v.paymentParams }), pc.status);
 
 const wallets = Router();
@@ -50,5 +67,11 @@ wallets.post(
 
 const dev = Router();
 dev.post('/orders/:id/simulate-payment', validate({ params: v.paymentParams }), pc.devSimulatePayment);
+dev.get('/card-checkout/:txRef', validate({ params: v.testCardParams }), pc.devCardCheckout);
+dev.post(
+  '/card-checkout/:txRef',
+  validate({ params: v.testCardParams, body: v.testCardOutcome }),
+  pc.devCardCheckoutSubmit,
+);
 
 module.exports = { payments, wallets, dev };

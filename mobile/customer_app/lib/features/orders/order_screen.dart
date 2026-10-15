@@ -28,7 +28,11 @@ class OrderScreen extends ConsumerWidget {
       if (context.mounted) {
         showMessage(
           context,
-          o.paymentStatus == 'SUCCESSFUL' ? 'Order cancelled. Your refund is on its way to M-Pesa.' : 'Order cancelled.',
+          o.paymentStatus == 'SUCCESSFUL'
+              ? (o.paidByCard
+                    ? 'Order cancelled. Your refund is on its way back to your card (banks take 5 to 10 working days).'
+                    : 'Order cancelled. Your refund is on its way to M-Pesa.')
+              : 'Order cancelled.',
         );
       }
     } catch (e) {
@@ -128,7 +132,7 @@ class OrderScreen extends ConsumerWidget {
                       KeyValueRow('Total', formatKes(o.totalCents), bold: true),
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: StatusChip(o.paymentStatus, label: 'M-Pesa: ${humanize(o.paymentStatus)}'),
+                        child: StatusChip(o.paymentStatus, label: '${o.paidWith ?? 'Payment'}: ${humanize(o.paymentStatus)}'),
                       ),
                     ],
                   ),

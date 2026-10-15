@@ -71,6 +71,7 @@ Everything needed to run AfriCart on a server is in [`deploy/`](deploy): the Doc
 | — | Support chat (apps ↔ admins), adverts by sub-county, shop category filters, AfriCart's own pictures | ✅ done ([UPDATE-2](docs/phases/UPDATE-2-SUPPORT-SUBCOUNTY-ADS-SHOP-CATEGORIES-ART.md)) |
 | — | Financial management (versioned commission & delivery pricing, transactions, corrections with approval, audit, analytics), top performers with PDF export, vendor branches, more shop colours | ✅ done ([UPDATE-3](docs/phases/UPDATE-3-FINANCE-RANKINGS-BRANCHES-COLOURS.md)) |
 | — | OpenStreetMap maps everywhere (admin Live map, shops map, delivery tracking, map pickers, rider trip map), demo pins; Google Maps removed | ✅ done ([UPDATE-4](docs/phases/UPDATE-4-OPENSTREETMAP.md)) |
+| — | Card payments (Visa, Mastercard) through Flutterwave next to M-Pesa; card fee paid by AfriCart; refunds back to the card | ✅ done ([UPDATE-5](docs/phases/UPDATE-5-CARD-PAYMENTS.md)); needs a Flutterwave account and keys for real cards |
 | — | Admin dashboard design "Kikoi" (own identity, Super Admin area marked) | ✅ done ([DESIGN-1](docs/phases/DESIGN-1-ADMIN-KIKOI.md)) |
 | — | Attack shield: DDoS and attack defence, live traffic, protection catalogue | ✅ done ([SECURITY-2](docs/phases/SECURITY-2-ATTACK-SHIELD.md)) |
 | — | Shop colours in the seller app | ✅ done ([MOBILE-5](docs/phases/MOBILE-5-SHOP-COLOURS.md)) |

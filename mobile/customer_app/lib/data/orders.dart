@@ -12,6 +12,11 @@ final quoteProvider = FutureProvider.autoDispose.family<Quote, String>((ref, add
   return Quote.fromJson(res.data);
 });
 
+/// M-Pesa, and cards when the server offers them (UPDATE-5).
+final paymentMethodsProvider = FutureProvider.autoDispose<PaymentMethods>((ref) async {
+  return PaymentMethods.fromJson((await ref.watch(apiClientProvider).get('/payments/methods')).data);
+});
+
 final ordersProvider = FutureProvider.autoDispose<List<OrderSummary>>((ref) async {
   final res = await ref.watch(apiClientProvider).get('/orders', query: {'limit': 50});
   return res.list.map(OrderSummary.fromJson).toList();
@@ -82,6 +87,12 @@ class OrdersRepository {
 
   Future<Payment> payWithMpesa({required String orderId, String? phone, required String idempotencyKey}) async {
     final res = await _api.post('/payments/mpesa/stk-push', {'orderId': orderId, 'phone': ?phone}, {'Idempotency-Key': idempotencyKey});
+    return Payment.fromJson(res.data);
+  }
+
+  /// Starts a card payment: the answer holds the link to the card company's secure page.
+  Future<Payment> payWithCard({required String orderId, required String idempotencyKey}) async {
+    final res = await _api.post('/payments/card', {'orderId': orderId}, {'Idempotency-Key': idempotencyKey});
     return Payment.fromJson(res.data);
   }
 

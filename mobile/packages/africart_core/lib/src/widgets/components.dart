@@ -77,9 +77,13 @@ class StatusChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: fg),
           const SizedBox(width: 4),
-          Text(
-            label ?? humanize(status),
-            style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 12),
+          // Long labels (e.g. "Visa •••• 4242: Successful" in a narrow card) shrink instead of overflowing.
+          Flexible(
+            child: Text(
+              label ?? humanize(status),
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 12),
+            ),
           ),
         ],
       ),

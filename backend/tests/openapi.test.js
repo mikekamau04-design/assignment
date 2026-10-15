@@ -93,6 +93,8 @@ describe('access rules across the whole API', () => {
       'GET /api/v1/health/ready',
       'GET /api/v1/locations/counties',
       'GET /api/v1/locations/counties/{countyId}/sub-counties',
+      // Where the card page sends the customer back; it re-checks the payment with Flutterwave.
+      'GET /api/v1/payments/card/return',
       'GET /api/v1/settings/public',
       'GET /api/v1/vendors/shop-name-availability',
       'POST /api/v1/advertisements/{id}/events',
@@ -105,6 +107,8 @@ describe('access rules across the whole API', () => {
       'POST /api/v1/auth/register/rider',
       'POST /api/v1/auth/register/vendor',
       'POST /api/v1/locations/resolve',
+      // Flutterwave calls this; it is refused without the secret hash (verif-hash header).
+      'POST /api/v1/payments/card/webhook',
       // M-Pesa calls these; the {token} path segment is a secret only Safaricom knows.
       'POST /api/v1/payments/mpesa/b2c-result/{token}',
       'POST /api/v1/payments/mpesa/b2c-timeout/{token}',
@@ -168,6 +172,7 @@ describe('Swagger UI (/api/docs)', () => {
       SMS_PROVIDER: 'africastalking',
       AT_USERNAME: 'africart',
       AT_API_KEY: 'key',
+      CARD_PROVIDER: 'none',
       LOG_LEVEL: 'silent',
     };
     const saved = process.env;

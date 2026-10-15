@@ -121,6 +121,18 @@ const schema = z.object({
   MPESA_B2C_INITIATOR_NAME: z.string().optional(),
   MPESA_B2C_SECURITY_CREDENTIAL: z.string().optional(),
 
+  // --- Card payments: Visa and Mastercard (UPDATE-5) ---
+  // none = cards switched off; simulated = no money moves (development and tests); flutterwave = real cards.
+  CARD_PROVIDER: z.enum(['none', 'simulated', 'flutterwave']).default('simulated'),
+  // Flutterwave secret key (FLWSECK-...). Server only: never in the apps or in git.
+  FLUTTERWAVE_SECRET_KEY: z.string().optional(),
+  // The "secret hash" set in the Flutterwave dashboard (Settings -> Webhooks); Flutterwave
+  // sends it in the verif-hash header so forged webhooks are refused.
+  FLUTTERWAVE_SECRET_HASH: z.string().min(32, 'FLUTTERWAVE_SECRET_HASH must be at least 32 characters').optional(),
+  FLUTTERWAVE_BASE_URL: z.string().default('https://api.flutterwave.com/v3'),
+  // Optional: where the "Back to AfriCart" button on the after-payment page goes (the customer web app).
+  CUSTOMER_APP_URL: z.string().default(''),
+
   SMS_PROVIDER: z.enum(['log', 'africastalking', 'memory']).default('log'),
   AT_USERNAME: z.string().optional(),
   AT_API_KEY: z.string().optional(),
@@ -149,6 +161,12 @@ if (env.NODE_ENV === 'production') {
   }
   if (env.PAYMENT_PROVIDER !== 'mpesa' || env.MPESA_ENV !== 'production') {
     throw new Error('Production must use PAYMENT_PROVIDER=mpesa with MPESA_ENV=production');
+  }
+  if (env.CARD_PROVIDER === 'simulated') {
+    throw new Error('Production must use CARD_PROVIDER=flutterwave (or none to switch cards off), not simulated');
+  }
+  if (env.CARD_PROVIDER === 'flutterwave' && /^FLWSECK_TEST/.test(env.FLUTTERWAVE_SECRET_KEY || '')) {
+    throw new Error('Production must use a live Flutterwave secret key, not a test key (FLWSECK_TEST-...)');
   }
   if (env.STORAGE_DRIVER === 'local') {
     throw new Error('Production must use object storage (STORAGE_DRIVER=s3), not the local disk');
@@ -190,6 +208,15 @@ if (env.PAYMENT_PROVIDER === 'mpesa') {
   if (!/^https:\/\//.test(env.PUBLIC_API_BASE_URL)) {
     throw new Error(
       'PUBLIC_API_BASE_URL must be a public https:// address for M-Pesa callbacks (e.g. an ngrok URL in development)',
+    );
+  }
+}
+if (env.CARD_PROVIDER === 'flutterwave') {
+  const missing = ['FLUTTERWAVE_SECRET_KEY', 'FLUTTERWAVE_SECRET_HASH'].filter((k) => !env[k]);
+  if (missing.length) throw new Error(`CARD_PROVIDER=flutterwave needs: ${missing.join(', ')}`);
+  if (!/^https:\/\//.test(env.PUBLIC_API_BASE_URL)) {
+    throw new Error(
+      'PUBLIC_API_BASE_URL must be a public https:// address for the card payment return page and webhook',
     );
   }
 }
@@ -279,6 +306,16 @@ const config = Object.freeze({
     callbackIps: env.MPESA_CALLBACK_IPS.split(',')
       .map((ip) => ip.trim())
       .filter(Boolean),
+    cards: Object.freeze({
+      provider: env.CARD_PROVIDER,
+      enabled: env.CARD_PROVIDER !== 'none',
+      customerAppUrl: env.CUSTOMER_APP_URL.replace(/\/$/, ''),
+      flutterwave: Object.freeze({
+        baseUrl: env.FLUTTERWAVE_BASE_URL.replace(/\/$/, ''),
+        secretKey: env.FLUTTERWAVE_SECRET_KEY,
+        secretHash: env.FLUTTERWAVE_SECRET_HASH,
+      }),
+    }),
     mpesa: Object.freeze({
       env: env.MPESA_ENV,
       baseUrl: env.MPESA_ENV === 'production' ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke',

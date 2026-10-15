@@ -80,7 +80,7 @@ const v = {
     paymentStatus: z
       .enum(['PENDING', 'INITIATED', 'SUCCESSFUL', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED'])
       .optional(),
-    method: z.enum(['MPESA']).optional(),
+    method: z.enum(['MPESA', 'CARD']).optional(),
     shopId: z.uuid().optional(),
     riderId: z.uuid().optional(),
     orderNumber: z.string().trim().max(40).optional(),
@@ -101,7 +101,7 @@ const v = {
     to: day.optional(),
     shopId: z.uuid().optional(),
     riderId: z.uuid().optional(),
-    method: z.enum(['MPESA']).optional(),
+    method: z.enum(['MPESA', 'CARD']).optional(),
     status: z.string().max(40).optional(),
     format: z.enum(['csv', 'pdf']).default('pdf'),
   }),

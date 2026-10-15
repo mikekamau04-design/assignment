@@ -22,6 +22,10 @@
 const db = require('../../config/database');
 const AppError = require('../../utils/AppError');
 
+/** Filter values MPESA / CARD, stored as the payment provider. */
+const providerFor = (method) => (method === 'CARD' ? 'FLUTTERWAVE' : method);
+const methodLabel = (provider) => (provider === 'FLUTTERWAVE' ? 'Card' : provider === 'MPESA' ? 'M-Pesa' : provider);
+
 const ACTIVE_PART = `ov.status NOT IN ('REJECTED', 'CANCELLED')`;
 
 const BASE = `
@@ -118,7 +122,7 @@ function row(r) {
         ? 'PENDING'
         : 'NONE',
     payment: {
-      method: r.provider === 'MPESA' ? 'M-Pesa' : r.provider,
+      method: methodLabel(r.provider),
       // Only the provider's receipt number is shown (no phone numbers or credentials).
       reference: r.provider_receipt,
       status: r.pay_status,
@@ -145,7 +149,7 @@ function filters(f) {
   if (f.to) add('x.placed_at < ?', f.to);
   if (f.status) add('x.status = ?', f.status);
   if (f.paymentStatus) add('x.pay_status = ?', f.paymentStatus);
-  if (f.method) add('x.provider = ?', f.method);
+  if (f.method) add('x.provider = ?', providerFor(f.method));
   if (f.shopId) add('? = ANY (x.shop_ids)', f.shopId);
   if (f.riderId) add('x.current_rider_id = ?', f.riderId);
   if (f.orderNumber) add('x.order_number ILIKE ?', `%${f.orderNumber}%`);
@@ -280,7 +284,7 @@ async function detail(orderId) {
     },
     payments: payments.rows.map((p) => ({
       id: p.id,
-      method: p.provider === 'MPESA' ? 'M-Pesa' : p.provider,
+      method: methodLabel(p.provider),
       amountCents: Number(p.amount_cents),
       status: p.status,
       reference: p.provider_receipt,
@@ -360,7 +364,8 @@ async function summary(f) {
   if (f.shopId) add('EXISTS (SELECT 1 FROM order_vendors ov WHERE ov.order_id = o.id AND ov.shop_id = ?)', f.shopId);
   if (f.riderId)
     add('EXISTS (SELECT 1 FROM deliveries d WHERE d.order_id = o.id AND d.current_rider_id = ?)', f.riderId);
-  if (f.method) add('EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.provider = ?)', f.method);
+  if (f.method)
+    add('EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.provider = ?)', providerFor(f.method));
   if (f.status) add('o.status = ?', f.status);
   const scoped = orderFilter.length > 0;
   const inScope = scoped ? `AND t.order_id IN (SELECT o.id FROM orders o WHERE ${orderFilter.join(' AND ')})` : '';
@@ -427,6 +432,15 @@ async function summary(f) {
     [f.from, f.to],
   );
 
+  // Card fees AfriCart bears (UPDATE-5): booked on PAYMENT_FEES, not on the revenue account.
+  const { rows: fees } = await db.query(
+    `SELECT coalesce(sum(CASE t.direction WHEN 'DEBIT' THEN t.amount_cents ELSE -t.amount_cents END), 0) AS cents
+       FROM transactions t JOIN wallets w ON w.id = t.wallet_id AND w.owner_type = 'PAYMENT_FEES'
+      WHERE t.created_at >= $1 AND t.created_at < $2 ${inScope}`,
+    params,
+  );
+  const paymentFees = Number(fees[0].cents);
+
   const commission = rev.PLATFORM_COMMISSION ?? 0;
   const deliveryShare = rev.PLATFORM_DELIVERY_SHARE ?? 0;
   const serviceFees = rev.SERVICE_FEE ?? 0;
@@ -449,6 +463,8 @@ async function summary(f) {
       revenueAdjustmentsCents: revenueAdjustments,
       refundsPaidByAfricartCents: refundsByAfricart,
       netAfricartRevenueCents: net,
+      cardFeesCents: paymentFees,
+      netAfterCardFeesCents: net - paymentFees,
     },
     pending: { orders: Number(o.pending_orders), estimatedRevenueCents: Number(o.pending_revenue) },
     refunds: {

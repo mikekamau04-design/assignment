@@ -481,6 +481,9 @@ describe('configuration safety checks', () => {
     SMS_PROVIDER: 'africastalking',
     AT_USERNAME: 'africart',
     AT_API_KEY: 'key',
+    CARD_PROVIDER: 'flutterwave',
+    FLUTTERWAVE_SECRET_KEY: 'FLWSECK-live-key',
+    FLUTTERWAVE_SECRET_HASH: 'h'.repeat(40),
   };
   // Only these variables exist while loading (nothing leaks in from .env.test).
   function load(env) {
@@ -502,6 +505,9 @@ describe('configuration safety checks', () => {
     expect(c).toMatchObject({ isProduction: true, corsOrigins: ['https://admin.africart.co.ke'] });
     expect(c.payments.mpesa.baseUrl).toBe('https://api.safaricom.co.ke');
     expect(Object.isFrozen(c) && Object.isFrozen(c.payments.mpesa)).toBe(true);
+    expect(c.payments.cards).toMatchObject({ provider: 'flutterwave', enabled: true });
+    // Cards can also be switched off entirely.
+    expect(load({ ...PROD, CARD_PROVIDER: 'none' }).payments.cards.enabled).toBe(false);
   });
 
   it.each([
@@ -524,6 +530,10 @@ describe('configuration safety checks', () => {
     ['ID documents in the public bucket', { S3_PRIVATE_BUCKET: 'africart-media' }, /must be different buckets/],
     ['media served over http', { PUBLIC_MEDIA_BASE_URL: 'http://media.africart.co.ke' }, /PUBLIC_MEDIA_BASE_URL/],
     ['a missing database CA file', { DB_SSL_CA: '/nowhere/ca.pem' }, /DB_SSL_CA file not found/],
+    ['simulated card payments', { CARD_PROVIDER: 'simulated' }, /CARD_PROVIDER=flutterwave/],
+    ['a Flutterwave test key', { FLUTTERWAVE_SECRET_KEY: 'FLWSECK_TEST-abc' }, /live Flutterwave secret key/],
+    ['Flutterwave without a key', { FLUTTERWAVE_SECRET_KEY: '' }, /FLUTTERWAVE_SECRET_KEY/],
+    ['Flutterwave without a webhook secret hash', { FLUTTERWAVE_SECRET_HASH: '' }, /FLUTTERWAVE_SECRET_HASH/],
   ])('refuses to start in production with %s', (_name, change, message) => {
     expect(() => load({ ...PROD, ...change })).toThrow(message);
   });

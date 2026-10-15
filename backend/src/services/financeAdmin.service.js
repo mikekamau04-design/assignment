@@ -39,7 +39,11 @@ async function summary({ from, to }) {
     range,
   );
   const { rows: paid } = await db.query(
-    `SELECT coalesce(sum(amount_cents), 0) AS cents, count(*) AS n FROM payments
+    `SELECT coalesce(sum(amount_cents), 0) AS cents, count(*) AS n,
+            coalesce(sum(amount_cents) FILTER (WHERE method = 'CARD'), 0) AS card_cents,
+            count(*) FILTER (WHERE method = 'CARD') AS card_n,
+            coalesce(sum(fee_cents) FILTER (WHERE method = 'CARD'), 0) AS card_fees
+       FROM payments
       WHERE status IN ('SUCCESSFUL', 'PARTIALLY_REFUNDED', 'REFUNDED')
         AND ($1::timestamptz IS NULL OR confirmed_at >= $1) AND ($2::timestamptz IS NULL OR confirmed_at < $2)`,
     range,
@@ -53,7 +57,16 @@ async function summary({ from, to }) {
   );
   return {
     range: { from: from ?? null, to: to ?? null },
-    customerPayments: { cents: paid[0].cents, count: paid[0].n },
+    customerPayments: {
+      cents: paid[0].cents,
+      count: paid[0].n,
+      byMethod: {
+        MPESA: { cents: paid[0].cents - paid[0].card_cents, count: paid[0].n - paid[0].card_n },
+        CARD: { cents: paid[0].card_cents, count: paid[0].card_n },
+      },
+      // AfriCart bears card fees (the customer pays the same total either way).
+      cardFeesCents: paid[0].card_fees,
+    },
     platformIncome: Object.fromEntries(income.map((r) => [r.kind, { cents: r.cents, count: r.n }])),
     owedTo: Object.fromEntries(owed.map((r) => [r.type, { cents: r.cents, wallets: r.wallets }])),
     systemAccounts: Object.fromEntries(system.map((r) => [r.type, r.balance_cents])),
@@ -182,6 +195,7 @@ async function exportTransactions(f, auth, ctx) {
 function adminPaymentView(p) {
   return {
     ...payment.view(p),
+    feeCents: p.fee_cents ?? null,
     orderNumber: p.order_number,
     provider: p.provider,
     receipt: p.provider_receipt,
@@ -255,6 +269,7 @@ function refundView(r) {
     amountCents: r.amount_cents,
     reason: r.reason,
     status: r.status,
+    method: r.method ?? 'MPESA',
     phone: r.phone_e164 ? maskPhone(r.phone_e164) : null,
     reference: r.provider_reference,
     failureReason: r.failure_reason,
@@ -310,7 +325,7 @@ async function issueRefund(auth, input, ctx) {
 
 /** The same, inside the caller's transaction (used by approved finance corrections). */
 async function issueRefundIn(c, auth, { paymentId, amountCents, reason }, ctx) {
-  if (amountCents % 100 !== 0) throw new AppError('INVALID_AMOUNT', 'M-Pesa only sends whole shillings.');
+  if (amountCents % 100 !== 0) throw new AppError('INVALID_AMOUNT', 'Refunds are paid in whole shillings.');
   const { rows } = await c.query(
     `SELECT p.*, o.status AS order_status, o.settled_at, o.order_number, o.customer_id
        FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.id = $1 FOR UPDATE OF p`,
@@ -371,7 +386,10 @@ async function issueRefundIn(c, auth, { paymentId, amountCents, reason }, ctx) {
     app: 'CUSTOMER',
     type: 'REFUND_STARTED',
     title: 'Refund on its way',
-    body: `KES ${amountCents / 100} for order ${p.order_number} will be sent to your M-Pesa shortly.`,
+    body:
+      p.method === 'CARD'
+        ? `KES ${amountCents / 100} for order ${p.order_number} will be sent back to your card. Banks usually show it within 5 to 10 working days.`
+        : `KES ${amountCents / 100} for order ${p.order_number} will be sent to your M-Pesa shortly.`,
     data: { orderId: p.order_id },
   });
   await audit.record(c, {

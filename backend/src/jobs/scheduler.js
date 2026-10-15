@@ -32,6 +32,7 @@ const JOBS = [
   { name: 'reconcile-payments', everyMs: 15_000, run: () => payments.reconcilePending() },
   { name: 'create-refunds', everyMs: 30_000, run: () => settlement.createDueRefunds() },
   { name: 'pay-refunds', everyMs: 30_000, run: () => settlement.processRefunds() },
+  { name: 'check-card-refunds', everyMs: 5 * 60_000, run: () => settlement.checkCardRefunds() },
   { name: 'pay-withdrawals', everyMs: 30_000, run: () => wallets.processWithdrawals() },
   // Push notifications to phones (the in-app inbox and live events are instant).
   { name: 'push-notifications', everyMs: 5_000, run: () => notifications.pushNotifications() },

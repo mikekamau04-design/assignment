@@ -11,6 +11,8 @@ const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const { sendSuccess } = require('../utils/response');
 const { requestContext } = require('../utils/requestContext');
+const cardPage = require('./cardPage');
+const cardProviders = require('../providers/cards');
 
 // ---- Customer app ---------------------------------------------------------------
 async function stkPush(req, res) {
@@ -19,6 +21,41 @@ async function stkPush(req, res) {
     statusCode: 201,
     message: 'Check your phone and enter your M-Pesa PIN to pay.',
   });
+}
+
+async function card(req, res) {
+  const payment = await paymentsService.initiateCard(req.auth.userId, req.valid.body);
+  return sendSuccess(res, payment, {
+    statusCode: 201,
+    message: 'Finish paying on the secure card page. AfriCart never sees your card number.',
+  });
+}
+
+async function methods(req, res) {
+  return sendSuccess(res, paymentsService.methods());
+}
+
+// ---- Flutterwave (public) ----------------------------------------------------------
+/** Webhook: 200 once stored and checked; a forged one gets a plain 404 (like the M-Pesa callbacks). */
+async function cardWebhook(req, res) {
+  const ctx = requestContext(req);
+  let accepted;
+  try {
+    accepted = await paymentsService.handleCardWebhook(req.body, req.headers, ctx);
+  } catch (err) {
+    // Reconciliation settles the outcome; Flutterwave must not retry forever.
+    logger.error({ err }, 'Card webhook processing failed');
+    accepted = true;
+  }
+  if (!accepted) throw new AppError('ROUTE_NOT_FOUND');
+  return res.status(200).json({ received: true });
+}
+
+/** The page the customer lands on after the card page (its query string is not trusted). */
+async function cardReturn(req, res) {
+  const result = await paymentsService.cardReturn(req.valid.query.tx_ref);
+  res.set('Cache-Control', 'no-store');
+  return res.type('html').send(cardPage.returnPage(result, { appUrl: config.payments.cards.customerAppUrl }));
 }
 
 async function status(req, res) {
@@ -148,7 +185,52 @@ async function devSimulatePayment(req, res) {
   return sendSuccess(res, await orders.getForAdmin(orderId), { message: 'Payment simulated (development only).' });
 }
 
+// ---- Development: the test card page (CARD_PROVIDER=simulated) -------------------------
+async function openTestCardPayment(txRef) {
+  if (config.payments.cards.provider !== 'simulated') {
+    throw new AppError('INVALID_STATE', 'The test card page needs CARD_PROVIDER=simulated.');
+  }
+  const { rows } = await db.query(
+    `SELECT id, amount_cents FROM payments WHERE provider_request_id = $1 AND method = 'CARD' AND status = 'INITIATED'`,
+    [txRef],
+  );
+  if (!rows.length) throw new AppError('NOT_FOUND', 'This card payment is not waiting to be paid.');
+  cardProviders.simulated.track(txRef, rows[0].amount_cents);
+  return rows[0];
+}
+
+async function devCardCheckout(req, res) {
+  const p = await openTestCardPayment(req.valid.params.txRef);
+  return res
+    .type('html')
+    .send(cardPage.testCheckoutPage({ txRef: req.valid.params.txRef, amountCents: p.amount_cents }));
+}
+
+/** Like Flutterwave: the result goes to the webhook, and the customer is sent to the return page. */
+async function devCardCheckoutSubmit(req, res) {
+  const { txRef } = req.valid.params;
+  const { outcome } = req.valid.body;
+  await openTestCardPayment(txRef);
+  logger.warn({ txRef, outcome }, 'DEVELOPMENT: test card payment');
+  if (outcome !== 'cancel') {
+    cardProviders.simulated.complete(txRef, outcome);
+    await paymentsService.handleCardWebhook(
+      cardProviders.simulated.simulateWebhook(txRef),
+      { 'verif-hash': cardProviders.simulated.secretHash() },
+      requestContext(req),
+    );
+  }
+  const status = { approve: 'successful', decline: 'failed', cancel: 'cancelled' }[outcome];
+  return res.redirect(303, `/api/v1/payments/card/return?tx_ref=${encodeURIComponent(txRef)}&status=${status}`);
+}
+
 module.exports = {
+  card,
+  methods,
+  cardWebhook,
+  cardReturn,
+  devCardCheckout,
+  devCardCheckoutSubmit,
   stkPush,
   status,
   stkCallback,

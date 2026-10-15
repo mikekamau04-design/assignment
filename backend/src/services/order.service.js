@@ -90,11 +90,26 @@ function partToApi(p) {
   };
 }
 
+/** How the order was paid: M-Pesa, or the card's brand and last four digits (UPDATE-5). */
+async function paidWith(q, orderId) {
+  const { rows } = await q.query(
+    `SELECT method, card_brand, card_last4 FROM payments
+      WHERE order_id = $1 AND status IN ('SUCCESSFUL', 'PARTIALLY_REFUNDED', 'REFUNDED') LIMIT 1`,
+    [orderId],
+  );
+  if (!rows.length) return null;
+  const p = rows[0];
+  if (p.method !== 'CARD') return { method: 'MPESA', label: 'M-Pesa' };
+  const brand = { VISA: 'Visa', MASTERCARD: 'Mastercard' }[p.card_brand] || 'Card';
+  return { method: 'CARD', label: p.card_last4 ? `${brand} •••• ${p.card_last4}` : brand };
+}
+
 async function detail(q, order) {
-  const [parts, delivery, history] = await Promise.all([
+  const [parts, delivery, history, paid] = await Promise.all([
     loadParts(q, order.id),
     loadDelivery(q, order.id),
     timeline(q, order.id),
+    paidWith(q, order.id),
   ]);
   const customerMayCancel = await canCustomerCancel(q, order, parts);
   return {
@@ -102,6 +117,7 @@ async function detail(q, order) {
     orderNumber: order.order_number,
     status: order.status,
     paymentStatus: order.payment_status,
+    paidWith: paid,
     placedAt: order.placed_at,
     paymentDueAt: order.payment_due_at,
     totals: {

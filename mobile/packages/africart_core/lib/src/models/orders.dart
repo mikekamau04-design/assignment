@@ -271,6 +271,8 @@ class OrderDetail {
     this.deliveryStatus,
     this.customerMayCancel = false,
     this.cancelReason,
+    this.paidWith,
+    this.paidByCard = false,
   });
   factory OrderDetail.fromJson(Object? json) {
     final j = asJson(json);
@@ -295,12 +297,18 @@ class OrderDetail {
       timeline: asJsonList(j['timeline']).map(TimelineEntry.fromJson).toList(),
       customerMayCancel: asBool(j['customerMayCancel']),
       cancelReason: asStringOrNull(j['cancelReason']),
+      paidWith: asStringOrNull(asJson(j['paidWith'])['label']),
+      paidByCard: asJson(j['paidWith'])['method'] == 'CARD',
     );
   }
   final String id;
   final String orderNumber;
   final String status;
   final String paymentStatus;
+
+  /// "M-Pesa" or e.g. "Visa •••• 4242" once paid (refunds go back the same way).
+  final String? paidWith;
+  final bool paidByCard;
   final DateTime placedAt;
   final DateTime? paymentDueAt;
   final int itemsSubtotalCents;
@@ -321,13 +329,19 @@ class OrderDetail {
   bool get isDelivered => status == 'DELIVERED';
 }
 
+/// How an order is paid: M-Pesa (a PIN prompt on the phone) or a Visa/Mastercard card.
+enum PaymentMethod { mpesa, card }
+
 class Payment {
   const Payment({
     required this.paymentId,
     required this.orderId,
     required this.status,
     required this.amountCents,
+    this.method = PaymentMethod.mpesa,
     this.phone,
+    this.card,
+    this.checkoutUrl,
     this.receipt,
     this.failureReason,
   });
@@ -338,7 +352,10 @@ class Payment {
       orderId: '${j['orderId']}',
       status: '${j['status']}',
       amountCents: asInt(j['amountCents']),
+      method: j['method'] == 'CARD' ? PaymentMethod.card : PaymentMethod.mpesa,
       phone: asStringOrNull(j['phone']),
+      card: asStringOrNull(j['card']),
+      checkoutUrl: asStringOrNull(j['checkoutUrl']),
       receipt: asStringOrNull(j['receipt']),
       failureReason: asStringOrNull(j['failureReason']),
     );
@@ -347,12 +364,36 @@ class Payment {
   final String orderId;
   final String status;
   final int amountCents;
+  final PaymentMethod method;
   final String? phone;
+
+  /// e.g. "Visa •••• 4242" (only the brand and last four digits are ever known).
+  final String? card;
+
+  /// The card company's secure page, while the payment can still be finished there.
+  final String? checkoutUrl;
   final String? receipt;
   final String? failureReason;
 
-  bool get isFinal => const {'SUCCESSFUL', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED'}.contains(status);
+  bool get isFinal => const {'SUCCESSFUL', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'DUPLICATE'}.contains(status);
   bool get succeeded => status == 'SUCCESSFUL';
+}
+
+/// Which ways of paying the server offers right now.
+class PaymentMethods {
+  const PaymentMethods({this.mpesa = true, this.card = false, this.cardBrands = const []});
+  factory PaymentMethods.fromJson(Object? json) {
+    final j = asJson(json);
+    final card = asJson(j['card']);
+    return PaymentMethods(
+      mpesa: asBool(asJson(j['mpesa'])['enabled'], true),
+      card: asBool(card['enabled']),
+      cardBrands: [for (final b in (card['brands'] is List ? card['brands'] as List : const [])) '$b'],
+    );
+  }
+  final bool mpesa;
+  final bool card;
+  final List<String> cardBrands;
 }
 
 class RiderInfo {
