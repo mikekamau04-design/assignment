@@ -6,6 +6,7 @@ const cartIssueText = {
   'PRODUCT_UNAVAILABLE': 'No longer available',
   'OUT_OF_STOCK': 'Out of stock',
   'INSUFFICIENT_STOCK': 'Not enough in stock',
+  'CHOOSE_OPTION': 'Choose a size or type again (the shop changed its options)',
   'SHOP_UNAVAILABLE': 'This shop is not available',
   'SHOP_CLOSED': 'Closed right now',
   'OUTSIDE_RADIUS': 'Too far from your delivery address',
@@ -92,6 +93,7 @@ class Cart {
     required this.maxVendors,
     required this.itemsSubtotalCents,
     required this.canCheckout,
+    this.canSchedule = false,
     this.issues = const [],
   });
   factory Cart.fromJson(Object? json) {
@@ -104,6 +106,7 @@ class Cart {
       maxVendors: asInt(s['maxVendors'], 5),
       itemsSubtotalCents: asInt(s['itemsSubtotalCents']),
       canCheckout: asBool(s['canCheckout']),
+      canSchedule: asBool(s['canSchedule']),
       issues: asStringList(s['issues']),
     );
   }
@@ -115,6 +118,9 @@ class Cart {
   final int maxVendors;
   final int itemsSubtotalCents;
   final bool canCheckout;
+
+  /// Only "closed right now" is in the way: the order can be scheduled for later.
+  final bool canSchedule;
   final List<String> issues;
 
   bool get isEmpty => shops.isEmpty;
@@ -129,11 +135,20 @@ class Quote {
     required this.totalCents,
     this.distanceKm,
     this.shopCount = 1,
+    this.discountCents = 0,
+    this.promoCode,
+    this.promoSummary,
+    this.scheduledFor,
   });
   factory Quote.fromJson(Object? json) {
     final j = asJson(json);
     final d = asJson(j['delivery']);
+    final promo = j['promo'] == null ? null : asJson(j['promo']);
     return Quote(
+      discountCents: asInt(j['discountCents']),
+      scheduledFor: asDate(j['scheduledFor']),
+      promoCode: promo == null ? null : asStringOrNull(promo['code']),
+      promoSummary: promo == null ? null : asStringOrNull(promo['summary']),
       itemsSubtotalCents: asInt(j['itemsSubtotalCents']),
       deliveryFeeCents: asInt(j['deliveryFeeCents']),
       serviceFeeCents: asInt(j['serviceFeeCents']),
@@ -146,6 +161,16 @@ class Quote {
   final int deliveryFeeCents;
   final int serviceFeeCents;
   final int totalCents;
+
+  /// A promo code's discount on the items (UPDATE-7).
+  final int discountCents;
+  final String? promoCode;
+
+  /// e.g. "10% off (up to KES 1,000)".
+  final String? promoSummary;
+
+  /// The chosen delivery slot's start (null = as soon as possible).
+  final DateTime? scheduledFor;
   final double? distanceKm;
   final int shopCount;
 }
@@ -273,6 +298,8 @@ class OrderDetail {
     this.cancelReason,
     this.paidWith,
     this.paidByCard = false,
+    this.promoCode,
+    this.scheduledFor,
   });
   factory OrderDetail.fromJson(Object? json) {
     final j = asJson(json);
@@ -299,6 +326,8 @@ class OrderDetail {
       cancelReason: asStringOrNull(j['cancelReason']),
       paidWith: asStringOrNull(asJson(j['paidWith'])['label']),
       paidByCard: asJson(j['paidWith'])['method'] == 'CARD',
+      promoCode: asStringOrNull(asJson(j['promo'])['code']),
+      scheduledFor: asDate(j['scheduledFor']),
     );
   }
   final String id;
@@ -309,6 +338,12 @@ class OrderDetail {
   /// "M-Pesa" or e.g. "Visa •••• 4242" once paid (refunds go back the same way).
   final String? paidWith;
   final bool paidByCard;
+
+  /// The promo code used, if any.
+  final String? promoCode;
+
+  /// A one-hour delivery slot, when the customer scheduled one.
+  final DateTime? scheduledFor;
   final DateTime placedAt;
   final DateTime? paymentDueAt;
   final int itemsSubtotalCents;
@@ -377,6 +412,25 @@ class Payment {
 
   bool get isFinal => const {'SUCCESSFUL', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'DUPLICATE'}.contains(status);
   bool get succeeded => status == 'SUCCESSFUL';
+}
+
+/// One-hour delivery slots for the cart, by day (scheduled delivery).
+class DeliverySlots {
+  const DeliverySlots({required this.days, this.shopsWithoutHours = const []});
+  factory DeliverySlots.fromJson(Object? json) {
+    final j = asJson(json);
+    return DeliverySlots(
+      days: [
+        for (final d in asJsonList(j['days']))
+          (date: '${d['date']}', starts: [for (final s in asJsonList(d['slots'])) asDate(s['start'])!]),
+      ],
+      shopsWithoutHours: [for (final s in asJsonList(j['shopsWithoutHours'])) '${s['name']}'],
+    );
+  }
+  final List<({String date, List<DateTime> starts})> days;
+
+  /// Shops that have not set opening hours (only orders for now).
+  final List<String> shopsWithoutHours;
 }
 
 /// Which ways of paying the server offers right now.

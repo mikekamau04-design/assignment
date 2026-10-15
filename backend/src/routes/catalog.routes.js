@@ -48,6 +48,13 @@ vendorProducts.patch(
   validate({ params: pv.productParams, body: pv.updateProduct }),
   pc.vendorUpdate,
 );
+// Options (size, weight, colour...): the full list is sent each time (UPDATE-6).
+vendorProducts.put(
+  '/me/products/:id/options',
+  vendorOnly,
+  validate({ params: pv.productParams, body: pv.setOptions }),
+  pc.vendorSetOptions,
+);
 vendorProducts.delete('/me/products/:id', vendorOnly, validate({ params: pv.productParams }), pc.vendorDelete);
 vendorProducts.post(
   '/me/products/:id/images',

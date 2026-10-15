@@ -62,6 +62,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           StatusChip(o.status, label: vendorOrderStatusText[o.status]),
+                          if (o.scheduledFor != null) StatusChip('SCHEDULED', label: 'Deliver ${formatSlot(o.scheduledFor!)}'),
                           if (o.status == 'PENDING' && o.acceptDeadlineAt != null) Countdown(until: o.acceptDeadlineAt!),
                         ],
                       ),
@@ -137,6 +138,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                       for (final i in o.items) KeyValueRow('${i.quantity} × ${i.name}', formatKes(i.lineTotalCents)),
                       const Divider(),
                       KeyValueRow('Items total', formatKes(o.subtotalCents)),
+                      if (o.shopDiscountCents > 0) KeyValueRow('Your promo code', '−${formatKes(o.shopDiscountCents)}'),
                       KeyValueRow('AfriCart commission (${percentFromBps(o.commissionBps)})', '−${formatKes(o.commissionCents)}'),
                       KeyValueRow('You receive', formatKes(o.payoutCents), bold: true),
                       const Align(

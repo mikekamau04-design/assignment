@@ -303,7 +303,7 @@ class ProductCard extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(formatKes(product.priceCents), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                        child: Text(product.priceText, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                       ),
                       if (!product.inStock)
                         Text('Out of stock', style: t.bodySmall?.copyWith(color: AfriCartColors.bad))

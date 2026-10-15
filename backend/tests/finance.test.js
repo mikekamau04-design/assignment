@@ -681,7 +681,8 @@ describe('transactions, corrections and adjustments', () => {
         s.confirmed.riderCommissionCents +
         s.confirmed.serviceFeeCents +
         s.confirmed.revenueAdjustmentsCents -
-        s.confirmed.refundsPaidByAfricartCents,
+        s.confirmed.refundsPaidByAfricartCents -
+        s.confirmed.promoDiscountsPaidByAfricartCents, // AfriCart promo codes (UPDATE-7)
     );
     expect(s.adjustments.completed).toBeGreaterThanOrEqual(4);
     expect(s.rules.length).toBeGreaterThan(2);

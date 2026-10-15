@@ -1,5 +1,6 @@
 import 'account.dart';
 import 'json.dart';
+import '../format.dart';
 
 /// Average stars and how many ratings it is based on.
 class RatingSummary {
@@ -89,6 +90,23 @@ class ProductImage {
   final int? height;
 }
 
+/// One choice of a product: a size, weight, colour... with its own price and stock.
+class ProductOption {
+  const ProductOption({required this.id, required this.label, required this.priceCents, this.inStock = true, this.availableQuantity = 0});
+  factory ProductOption.fromJson(Json j) => ProductOption(
+    id: '${j['id']}',
+    label: '${j['label']}',
+    priceCents: asInt(asJson(j['price'])['amountCents']),
+    inStock: asBool(j['inStock'], true),
+    availableQuantity: asInt(j['availableQuantity']),
+  );
+  final String id;
+  final String label;
+  final int priceCents;
+  final bool inStock;
+  final int availableQuantity;
+}
+
 class Product {
   const Product({
     required this.id,
@@ -102,6 +120,8 @@ class Product {
     this.inStock = true,
     this.availableQuantity = 0,
     this.soldLast30Days,
+    this.optionName,
+    this.options = const [],
   });
   factory Product.fromJson(Json j) => Product(
     id: '${j['id']}',
@@ -115,6 +135,8 @@ class Product {
     availableQuantity: asInt(j['availableQuantity']),
     soldLast30Days: asIntOrNull(j['soldLast30Days']),
     shop: ShopRef.fromJson(j['shop']),
+    optionName: asStringOrNull(j['optionName']),
+    options: asJsonList(j['options']).map(ProductOption.fromJson).toList(),
   );
   final String id;
   final String name;
@@ -129,6 +151,19 @@ class Product {
   /// Units sold in the last 30 days (only in "popular" search results).
   final int? soldLast30Days;
   final ShopRef shop;
+
+  /// What the options are called ("Size", "Weight"...), when there are options.
+  final String? optionName;
+
+  /// The choices to pick from; empty for a product without options. With options,
+  /// [priceCents] is the lowest option price ("from KES ...").
+  final List<ProductOption> options;
+
+  bool get hasOptions => options.isNotEmpty;
+
+  /// "KES 120" or, with options at different prices, "From KES 120".
+  String get priceText =>
+      hasOptions && options.map((o) => o.priceCents).toSet().length > 1 ? 'From ${formatKes(priceCents)}' : formatKes(priceCents);
 
   String? get imageUrl => images.isEmpty ? null : images.first.url;
 }

@@ -18,6 +18,7 @@
 const db = require('../config/database');
 const settings = require('./settings.service');
 const notifications = require('./notification.service');
+const stock = require('./stock.service');
 const audit = require('./audit.service');
 const vendorService = require('./vendor.service');
 const { transition, recomputeOrderStatus } = require('./orderStatus.service');
@@ -28,6 +29,17 @@ const { publicUrl } = require('../utils/media');
 const logger = require('../utils/logger');
 
 const TERMINAL = ['DELIVERED', 'CANCELLED', 'FAILED', 'REFUNDED'];
+const toNairobi = (t) => new Date(new Date(t).getTime() + 3 * 60 * 60 * 1000);
+const clock = (t) => toNairobi(t).toISOString().slice(11, 16);
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "Tue 15 Oct, 10:00–11:00" (Nairobi time). */
+function slotText(start) {
+  const s = toNairobi(start);
+  const end = toNairobi(new Date(start).getTime() + 60 * 60 * 1000);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${DAYS[s.getUTCDay()]} ${s.getUTCDate()} ${months[s.getUTCMonth()]}, ${s.toISOString().slice(11, 16)}–${end.toISOString().slice(11, 16)}`;
+}
+
 const SYSTEM = Object.freeze({ type: 'SYSTEM' });
 
 // -----------------------------------------------------------------------------
@@ -41,6 +53,7 @@ async function loadParts(q, orderId) {
             ov.rejection_reason, s.name::text AS shop_name, s.slug AS shop_slug, s.logo_key, s.vendor_id,
             coalesce((SELECT json_agg(json_build_object(
                         'id', oi.id, 'productId', oi.product_id, 'name', oi.product_name,
+                        'optionId', oi.option_id, 'optionLabel', oi.option_label,
                         'unitPriceCents', oi.unit_price_cents, 'quantity', oi.quantity, 'lineTotalCents', oi.line_total_cents)
                       ORDER BY oi.created_at)
                       FROM order_items oi WHERE oi.order_vendor_id = ov.id), '[]') AS items
@@ -104,12 +117,23 @@ async function paidWith(q, orderId) {
   return { method: 'CARD', label: p.card_last4 ? `${brand} •••• ${p.card_last4}` : brand };
 }
 
+/** The promo code used on the order, if any (UPDATE-7). */
+async function promoUsed(q, orderId) {
+  const { rows } = await q.query(
+    `SELECT pc.code, pc.funded_by, r.discount_cents FROM promo_redemptions r JOIN promo_codes pc ON pc.id = r.promo_id
+      WHERE r.order_id = $1`,
+    [orderId],
+  );
+  return rows[0] ? { code: rows[0].code, fundedBy: rows[0].funded_by, discountCents: rows[0].discount_cents } : null;
+}
+
 async function detail(q, order) {
-  const [parts, delivery, history, paid] = await Promise.all([
+  const [parts, delivery, history, paid, promo] = await Promise.all([
     loadParts(q, order.id),
     loadDelivery(q, order.id),
     timeline(q, order.id),
     paidWith(q, order.id),
+    promoUsed(q, order.id),
   ]);
   const customerMayCancel = await canCustomerCancel(q, order, parts);
   return {
@@ -119,6 +143,8 @@ async function detail(q, order) {
     paymentStatus: order.payment_status,
     paidWith: paid,
     placedAt: order.placed_at,
+    // A one-hour delivery slot, when the customer scheduled one (UPDATE-8).
+    scheduledFor: order.scheduled_for ?? null,
     paymentDueAt: order.payment_due_at,
     totals: {
       itemsSubtotalCents: order.items_subtotal_cents,
@@ -128,6 +154,7 @@ async function detail(q, order) {
       totalCents: order.total_cents,
       currency: order.currency,
     },
+    promo,
     delivery: {
       address: order.delivery_address_text,
       instructions: order.delivery_instructions,
@@ -193,26 +220,22 @@ async function releaseReservations(q, orderId) {
     `UPDATE stock_reservations r SET released_at = now()
        FROM order_vendors ov
       WHERE r.order_vendor_id = ov.id AND ov.order_id = $1 AND r.released_at IS NULL AND r.converted_at IS NULL
-      RETURNING r.product_id, r.quantity`,
+      RETURNING r.product_id, r.option_id, r.quantity`,
     [orderId],
   );
   for (const r of rows) {
-    await q.query('UPDATE products SET reserved_qty = reserved_qty - $2 WHERE id = $1', [r.product_id, r.quantity]);
+    await stock.move(q, { productId: r.product_id, optionId: r.option_id }, { reserved: -r.quantity });
   }
 }
 
 /** A paid shop part will not be delivered: return its items to the shelf. */
 async function restockPart(q, orderVendorId) {
-  const { rows } = await q.query('SELECT product_id, quantity FROM order_items WHERE order_vendor_id = $1', [
+  const { rows } = await q.query('SELECT product_id, option_id, quantity FROM order_items WHERE order_vendor_id = $1', [
     orderVendorId,
   ]);
   for (const r of rows) {
-    await q.query(
-      `UPDATE products SET stock_qty = stock_qty + $2,
-              status = CASE WHEN status = 'OUT_OF_STOCK' THEN 'ACTIVE'::product_status ELSE status END
-        WHERE id = $1`,
-      [r.product_id, r.quantity],
-    );
+    await stock.move(q, { productId: r.product_id, optionId: r.option_id }, { stock: r.quantity });
+    await stock.rearmAlerts(q, r.product_id);
   }
 }
 
@@ -263,31 +286,33 @@ async function markPaid(q, orderId, { reference }) {
     `UPDATE stock_reservations r SET converted_at = now()
        FROM order_vendors ov
       WHERE r.order_vendor_id = ov.id AND ov.order_id = $1 AND r.released_at IS NULL AND r.converted_at IS NULL
-      RETURNING r.product_id, r.quantity`,
+      RETURNING r.product_id, r.option_id, r.quantity`,
     [orderId],
   );
   for (const r of reservations) {
-    await q.query(
-      `UPDATE products SET stock_qty = stock_qty - $2, reserved_qty = reserved_qty - $2,
-              status = CASE WHEN status = 'ACTIVE' AND stock_qty - $2 <= 0 THEN 'OUT_OF_STOCK'::product_status ELSE status END
-        WHERE id = $1`,
-      [r.product_id, r.quantity],
-    );
+    const line = { productId: r.product_id, optionId: r.option_id };
+    await stock.move(q, line, { stock: -r.quantity, reserved: -r.quantity });
+    await stock.alertIfLow(q, line);
   }
 
   const minutes = Number(await settings.get('orders.vendor_accept_timeout_minutes', q));
   const { rows: parts } = await q.query(
-    `UPDATE order_vendors ov SET accept_deadline_at = now() + make_interval(mins => $2)
+    // A scheduled order can be accepted until 15 minutes before its slot (never less than the usual time),
+    // so an order placed tonight for tomorrow is not declined while the shop is closed.
+    `UPDATE order_vendors ov
+        SET accept_deadline_at = greatest(now() + make_interval(mins => $2), $3::timestamptz - interval '15 minutes')
        FROM shops s WHERE ov.order_id = $1 AND s.id = ov.shop_id
-     RETURNING ov.id, s.vendor_id, ov.subtotal_cents, s.id AS shop_id, s.name::text AS shop_name`,
-    [orderId, minutes],
+     RETURNING ov.id, s.vendor_id, ov.subtotal_cents, s.id AS shop_id, s.name::text AS shop_name, ov.accept_deadline_at`,
+    [orderId, minutes, order.scheduled_for],
   );
   for (const p of parts) {
     await notifications.notifyUser(q, p.vendor_id, {
       app: 'VENDOR',
       type: 'NEW_ORDER',
       title: 'New order',
-      body: `${p.shop_name} · order ${order.order_number}: KES ${p.subtotal_cents / 100}. Accept within ${minutes} minutes.`,
+      body: order.scheduled_for
+        ? `${p.shop_name} · order ${order.order_number}: KES ${p.subtotal_cents / 100}, to deliver ${slotText(order.scheduled_for)}. Accept by ${clock(p.accept_deadline_at)}.`
+        : `${p.shop_name} · order ${order.order_number}: KES ${p.subtotal_cents / 100}. Accept within ${minutes} minutes.`,
       data: { orderVendorId: p.id, shopId: p.shop_id }, // the seller app switches to this branch
     });
   }
@@ -369,7 +394,7 @@ async function cancelByCustomer(customerId, orderId, { reason }) {
 async function vendorPart(q, userId, orderVendorId, { forUpdate = false } = {}) {
   const v = await vendorService.load(q, userId);
   const { rows } = await q.query(
-    `SELECT ov.*, o.order_number, o.payment_status, o.status AS order_status, o.customer_id, o.placed_at,
+    `SELECT ov.*, o.order_number, o.payment_status, o.status AS order_status, o.customer_id, o.placed_at, o.scheduled_for,
             o.delivery_instructions, u.full_name AS customer_name, co.name AS county_name, sc.name AS sub_county_name,
             d.current_rider_id, ru.full_name AS rider_name, ru.phone_e164 AS rider_phone, ru.profile_photo_key AS rider_photo,
             r.vehicle_type, r.vehicle_make, r.vehicle_color, r.plate_number
@@ -407,6 +432,7 @@ async function vendorView(q, part) {
     status: part.status,
     placedAt: part.placed_at,
     acceptDeadlineAt: part.accept_deadline_at,
+    scheduledFor: part.scheduled_for ?? null,
     customer: {
       firstName: String(part.customer_name).split(' ')[0],
       area: part.sub_county_name ? `${part.sub_county_name}, ${part.county_name}` : part.county_name,
@@ -419,6 +445,8 @@ async function vendorView(q, part) {
       lineTotalCents: i.line_total_cents,
     })),
     subtotalCents: part.subtotal_cents,
+    // The shop's own promo code (UPDATE-7): it comes off the shop's payout. AfriCart codes do not.
+    shopDiscountCents: part.shop_discount_cents,
     commissionCents: part.commission_cents,
     commissionBps: part.commission_bps,
     payoutCents: part.vendor_payout_cents,
@@ -448,6 +476,7 @@ async function listForVendor(userId, { status, page, limit }) {
   const v = await vendorService.load(db, userId);
   const { rows } = await db.query(
     `SELECT ov.id, ov.status, ov.subtotal_cents, ov.vendor_payout_cents, ov.accept_deadline_at, o.order_number, o.placed_at,
+            o.scheduled_for,
             (SELECT sum(quantity) FROM order_items WHERE order_vendor_id = ov.id) AS item_count,
             count(*) OVER () AS total
        FROM order_vendors ov JOIN orders o ON o.id = ov.order_id
@@ -466,6 +495,7 @@ async function listForVendor(userId, { status, page, limit }) {
       subtotalCents: r.subtotal_cents,
       payoutCents: r.vendor_payout_cents,
       acceptDeadlineAt: r.accept_deadline_at,
+      scheduledFor: r.scheduled_for ?? null,
       placedAt: r.placed_at,
     })),
     meta: { page, limit, total: rows[0] ? rows[0].total : 0 },

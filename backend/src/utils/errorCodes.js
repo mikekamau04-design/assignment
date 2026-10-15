@@ -109,6 +109,13 @@ const ErrorCodes = Object.freeze({
   CATEGORY_IN_USE: { status: 409, message: 'This category is in use. Disable it instead of deleting it.' },
   PRODUCT_UNAVAILABLE: { status: 409, message: 'This product is not available right now.' },
   INSUFFICIENT_STOCK: { status: 409, message: 'Not enough stock for the quantity requested.' },
+  SLOT_UNAVAILABLE: { status: 422, message: 'That delivery time is not available. Choose another.' },
+  PROMO_INVALID: { status: 422, message: 'That promo code cannot be used on this order.' },
+  OPTION_REQUIRED: { status: 422, message: 'Choose an option (for example a size) first.' },
+  USE_OPTIONS: {
+    status: 409,
+    message: 'This product has options: change the price and stock of each option instead.',
+  },
   STOCK_BELOW_RESERVED: { status: 422, message: 'Stock cannot be lower than the quantity held for unpaid orders.' },
   IMAGE_LIMIT_REACHED: { status: 422, message: 'This product already has the maximum number of photos.' },
   TOO_MANY_VENDORS: {
@@ -144,6 +151,8 @@ const ErrorCodes = Object.freeze({
     message: 'A payment request is already waiting on your phone. Complete it or wait.',
   },
   PAYMENT_PROVIDER_ERROR: { status: 502, message: 'M-Pesa could not start the payment. Please try again.' },
+  PAYMENT_METHOD_UNAVAILABLE: { status: 409, message: 'This way of paying is not available right now.' },
+  EMAIL_REQUIRED: { status: 422, message: 'Add an email address to your account to pay by card.' },
   INVALID_AMOUNT: { status: 422, message: 'The amount is not valid.' },
   INSUFFICIENT_BALANCE: { status: 409, message: 'Your available balance is not enough for this withdrawal.' },
   WITHDRAWAL_IN_PROGRESS: { status: 409, message: 'You already have a withdrawal being processed.' },

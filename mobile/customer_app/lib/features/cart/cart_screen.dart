@@ -186,7 +186,9 @@ class _CheckoutBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final blocked = cart.hasIssues;
+    // A shop closed right now still lets the customer schedule for later.
+    final blocked = cart.hasIssues && !cart.canSchedule;
+    final laterOnly = cart.hasIssues && cart.canSchedule;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -204,7 +206,15 @@ class _CheckoutBar extends StatelessWidget {
                 icon: const Icon(Icons.add_location_alt_outlined),
                 label: const Text('Add a delivery address to check out'),
               )
-            else
+            else if (laterOnly) ...[
+              const Text('A shop is closed right now. You can schedule delivery for when it is open.', textAlign: TextAlign.center),
+              Gap.s,
+              FilledButton.icon(
+                onPressed: () => context.push('/checkout'),
+                icon: const Icon(Icons.schedule_rounded),
+                label: const Text('Schedule for later'),
+              ),
+            ] else
               FilledButton(onPressed: () => context.push('/checkout'), child: const Text('Go to checkout')),
           ],
         ),

@@ -19,6 +19,7 @@ export const NAV: { to: string; text: string; icon: string; permission?: string;
   { to: '/finance', text: 'Payments & finance', icon: '₭', permission: 'transactions.view' },
   { to: '/support', text: 'Support', icon: '✆', permission: 'support.manage' },
   { to: '/advertisements', text: 'Advertisements', icon: '✦', permission: 'ads.manage' },
+  { to: '/promotions', text: 'Promotions', icon: '%', permission: 'promotions.manage' },
   { to: '/ratings', text: 'Ratings & reviews', icon: '★', permission: 'reviews.moderate' },
   { to: '/reports', text: 'Reports', icon: '⇩', permission: 'reports.export' },
   { to: '/audit', text: 'Audit log', icon: '⚑', permission: 'audit.view' },

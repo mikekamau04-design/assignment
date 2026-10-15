@@ -7,9 +7,22 @@ import 'package:uuid/uuid.dart';
 import 'cart.dart';
 
 /// Price of the cart for one delivery address (items, delivery fee, service fee).
-final quoteProvider = FutureProvider.autoDispose.family<Quote, String>((ref, addressId) async {
-  final res = await ref.watch(apiClientProvider).post('/orders/quote', {'addressId': addressId});
+/// The price for the cart delivered to an address, with a promo code if one is applied.
+final quoteProvider = FutureProvider.autoDispose.family<Quote, ({String addressId, String? promoCode, DateTime? deliverAt})>((
+  ref,
+  k,
+) async {
+  final res = await ref.watch(apiClientProvider).post('/orders/quote', {
+    'addressId': k.addressId,
+    'promoCode': ?k.promoCode,
+    if (k.deliverAt != null) 'deliverAt': k.deliverAt!.toUtc().toIso8601String(),
+  });
   return Quote.fromJson(res.data);
+});
+
+/// One-hour slots the cart's shops can all serve, for an address (scheduled delivery).
+final deliverySlotsProvider = FutureProvider.autoDispose.family<DeliverySlots, String>((ref, addressId) async {
+  return DeliverySlots.fromJson((await ref.watch(apiClientProvider).get('/orders/delivery-slots', query: {'addressId': addressId})).data);
 });
 
 /// M-Pesa, and cards when the server offers them (UPDATE-5).
@@ -72,10 +85,21 @@ class OrdersRepository {
   ApiClient get _api => ref.read(apiClientProvider);
 
   /// One tap = one order: the same key is sent if the request is retried.
-  Future<OrderDetail> checkout({required String addressId, String? instructions, required String idempotencyKey}) async {
+  Future<OrderDetail> checkout({
+    required String addressId,
+    String? instructions,
+    String? promoCode,
+    DateTime? deliverAt,
+    required String idempotencyKey,
+  }) async {
     final res = await _api.post(
       '/orders/checkout',
-      {'addressId': addressId, if (instructions != null && instructions.trim().isNotEmpty) 'deliveryInstructions': instructions.trim()},
+      {
+        'addressId': addressId,
+        if (instructions != null && instructions.trim().isNotEmpty) 'deliveryInstructions': instructions.trim(),
+        'promoCode': ?promoCode,
+        if (deliverAt != null) 'deliverAt': deliverAt.toUtc().toIso8601String(),
+      },
       {'Idempotency-Key': idempotencyKey},
     );
     ref.invalidate(cartProvider);

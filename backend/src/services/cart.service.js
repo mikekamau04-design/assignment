@@ -27,17 +27,30 @@ async function cartId(q, customerId) {
   return rows[0].id;
 }
 
-/** A product customers can currently buy (approved shop, visible product). */
-async function purchasableProduct(q, productId, { forUpdate = false } = {}) {
+/**
+ * A product customers can currently buy (approved shop, visible product), with the stock
+ * left for the chosen option (UPDATE-6). A product with options must be bought as one of them.
+ */
+async function purchasableProduct(q, productId, optionId = null) {
   const { rows } = await q.query(
-    `SELECT p.id, p.shop_id, p.status, p.stock_qty - p.reserved_qty AS available, p.deleted_at, s.name::text AS shop_name
+    `SELECT p.id, p.shop_id, p.status, p.deleted_at, s.name::text AS shop_name,
+            EXISTS (SELECT 1 FROM product_options x WHERE x.product_id = p.id AND x.deleted_at IS NULL) AS has_options,
+            o.id AS option_id, o.deleted_at AS option_deleted_at,
+            CASE WHEN o.id IS NULL THEN p.stock_qty - p.reserved_qty ELSE o.stock_qty - o.reserved_qty END AS available
        FROM products p
        JOIN shops s ON s.id = p.shop_id AND s.deleted_at IS NULL
        JOIN vendors v ON v.user_id = s.vendor_id AND v.account_status = 'ACTIVE' AND s.approval_status = 'APPROVED'
-      WHERE p.id = $1 ${forUpdate ? 'FOR SHARE OF p' : ''}`,
-    [productId],
+       LEFT JOIN product_options o ON o.id = $2 AND o.product_id = p.id
+      WHERE p.id = $1`,
+    [productId, optionId],
   );
-  return rows[0] || null;
+  const p = rows[0];
+  if (!p || p.deleted_at || p.status !== 'ACTIVE') throw new AppError('PRODUCT_UNAVAILABLE');
+  if (optionId && (!p.option_id || p.option_deleted_at)) {
+    throw new AppError('PRODUCT_UNAVAILABLE', 'That option is no longer available.');
+  }
+  if (!optionId && p.has_options) throw new AppError('OPTION_REQUIRED', 'Choose an option (for example a size) first.');
+  return p;
 }
 
 /**
@@ -49,8 +62,12 @@ async function view(customerId, origin = null) {
   const maxVendors = Number(await settings.get('delivery.max_vendors_per_order'));
   const { rows } = await db.query(
     `SELECT ci.id AS item_id, ci.quantity, ci.created_at AS added_at,
-            p.id AS product_id, p.name, p.unit_price_cents, p.stock_qty - p.reserved_qty AS available,
-            p.status, p.deleted_at,
+            p.id AS product_id, o.id AS option_id, o.label AS option_label,
+            CASE WHEN o.id IS NULL THEN p.name::text ELSE p.name || ' · ' || o.label END AS name,
+            coalesce(o.unit_price_cents, p.unit_price_cents) AS unit_price_cents,
+            CASE WHEN o.id IS NULL THEN p.stock_qty - p.reserved_qty ELSE o.stock_qty - o.reserved_qty END AS available,
+            p.status, coalesce(p.deleted_at, o.deleted_at) AS deleted_at,
+            (o.id IS NULL AND EXISTS (SELECT 1 FROM product_options x WHERE x.product_id = p.id AND x.deleted_at IS NULL)) AS needs_option,
             (SELECT storage_key FROM product_images pi WHERE pi.product_id = p.id ORDER BY sort_order, created_at LIMIT 1) AS image_key,
             s.id AS shop_id, s.name::text AS shop_name, s.slug AS shop_slug, s.logo_key AS shop_logo_key,
             (v.account_status = 'ACTIVE' AND s.deleted_at IS NULL AND s.approval_status = 'APPROVED') AS shop_approved,
@@ -60,6 +77,7 @@ async function view(customerId, origin = null) {
        FROM cart c
        JOIN cart_items ci ON ci.cart_id = c.id
        JOIN products p ON p.id = ci.product_id
+       LEFT JOIN product_options o ON o.id = ci.option_id
        JOIN shops s ON s.id = p.shop_id
        JOIN vendors v ON v.user_id = s.vendor_id
       WHERE c.customer_id = $1
@@ -93,12 +111,16 @@ async function view(customerId, origin = null) {
     const g = groups.get(r.shop_id);
     const issues = [];
     if (r.deleted_at || !['ACTIVE', 'OUT_OF_STOCK'].includes(r.status)) issues.push('PRODUCT_UNAVAILABLE');
+    else if (r.needs_option)
+      issues.push('CHOOSE_OPTION'); // options were added after it went in the cart
     else if (r.available <= 0 || r.status === 'OUT_OF_STOCK') issues.push('OUT_OF_STOCK');
     else if (r.quantity > r.available) issues.push('INSUFFICIENT_STOCK');
     const lineTotal = r.unit_price_cents * r.quantity;
     g.items.push({
       id: r.item_id,
       productId: r.product_id,
+      optionId: r.option_id,
+      optionLabel: r.option_label,
       name: r.name,
       imageUrl: publicUrl(r.image_key),
       unitPrice: { amountCents: r.unit_price_cents, currency: 'KES' },
@@ -125,28 +147,33 @@ async function view(customerId, origin = null) {
       currency: 'KES',
       issues: cartIssues,
       canCheckout: rows.length > 0 && issueCount === 0 && cartIssues.length === 0 && origin !== null,
+      // Only "closed right now" stands in the way: the order can still be scheduled for later (UPDATE-8).
+      canSchedule:
+        rows.length > 0 &&
+        origin !== null &&
+        cartIssues.length === 0 &&
+        shops.every((g) => g.issues.every((i) => i === 'SHOP_CLOSED') && g.items.every((i) => i.issues.length === 0)),
       radiusChecked: origin !== null,
     },
   };
 }
 
-async function addItem(customerId, { productId, quantity }, origin = null) {
+async function addItem(customerId, { productId, optionId = null, quantity }, origin = null) {
   await db.withTransaction(async (c) => {
     const id = await cartId(c, customerId);
     await c.query('SELECT id FROM cart WHERE id = $1 FOR UPDATE', [id]); // serialise concurrent adds
 
-    const p = await purchasableProduct(c, productId);
-    if (!p || p.deleted_at || p.status !== 'ACTIVE') throw new AppError('PRODUCT_UNAVAILABLE');
+    const p = await purchasableProduct(c, productId, optionId);
 
     if (origin) {
       const problems = await discovery.checkShopsForOrdering(c, [p.shop_id], origin);
       if (problems.some((x) => x.reason === 'OUTSIDE_RADIUS')) throw new AppError('VENDOR_OUTSIDE_RADIUS');
     }
 
-    const { rows: existing } = await c.query('SELECT quantity FROM cart_items WHERE cart_id = $1 AND product_id = $2', [
-      id,
-      productId,
-    ]);
+    const { rows: existing } = await c.query(
+      'SELECT id, quantity FROM cart_items WHERE cart_id = $1 AND product_id = $2 AND option_id IS NOT DISTINCT FROM $3',
+      [id, productId, optionId],
+    );
     const newQty = (existing[0] ? existing[0].quantity : 0) + quantity;
     if (newQty > p.available) {
       throw new AppError('INSUFFICIENT_STOCK', `Only ${Math.max(0, p.available)} available.`, {
@@ -171,11 +198,16 @@ async function addItem(customerId, { productId, quantity }, origin = null) {
       }
     }
 
-    await c.query(
-      `INSERT INTO cart_items (cart_id, product_id, quantity) VALUES ($1, $2, $3)
-       ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = $3`,
-      [id, productId, newQty],
-    );
+    // The cart row is locked above, so this check-then-write cannot race.
+    if (existing[0]) await c.query('UPDATE cart_items SET quantity = $2 WHERE id = $1', [existing[0].id, newQty]);
+    else {
+      await c.query('INSERT INTO cart_items (cart_id, product_id, option_id, quantity) VALUES ($1, $2, $3, $4)', [
+        id,
+        productId,
+        optionId,
+        newQty,
+      ]);
+    }
   });
   return view(customerId, origin);
 }
@@ -183,13 +215,12 @@ async function addItem(customerId, { productId, quantity }, origin = null) {
 async function updateItem(customerId, itemId, quantity, origin = null) {
   await db.withTransaction(async (c) => {
     const { rows } = await c.query(
-      `SELECT ci.id, ci.product_id FROM cart_items ci JOIN cart ON cart.id = ci.cart_id
+      `SELECT ci.id, ci.product_id, ci.option_id FROM cart_items ci JOIN cart ON cart.id = ci.cart_id
         WHERE ci.id = $1 AND cart.customer_id = $2 FOR UPDATE OF ci`,
       [itemId, customerId],
     );
     if (!rows.length) throw new AppError('NOT_FOUND', 'Cart item not found.');
-    const p = await purchasableProduct(c, rows[0].product_id);
-    if (!p || p.deleted_at || p.status !== 'ACTIVE') throw new AppError('PRODUCT_UNAVAILABLE');
+    const p = await purchasableProduct(c, rows[0].product_id, rows[0].option_id);
     if (quantity > p.available) {
       throw new AppError('INSUFFICIENT_STOCK', `Only ${Math.max(0, p.available)} available.`, {
         details: { availableQuantity: Math.max(0, p.available) },

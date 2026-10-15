@@ -37,6 +37,7 @@ module.exports = {
         'PLATFORM_DELIVERY_SHARE',
         'SERVICE_FEE',
         'PAYMENT_CHARGE',
+        'PROMO_DISCOUNT',
         'REFUND',
         'WITHDRAWAL',
         'REVERSAL',

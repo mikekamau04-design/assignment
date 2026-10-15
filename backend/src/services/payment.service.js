@@ -222,7 +222,10 @@ async function initiateCard(customerId, { orderId }) {
       payment.id,
       'Could not reach the card payment service',
     ]);
-    throw new AppError('PAYMENT_PROVIDER_ERROR');
+    throw new AppError(
+      'PAYMENT_PROVIDER_ERROR',
+      'The card payment service could not start the payment. Please try again, or pay with M-Pesa.',
+    );
   }
 
   const { rows } = await db.query(

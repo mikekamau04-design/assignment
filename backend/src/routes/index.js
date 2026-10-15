@@ -29,6 +29,7 @@ router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/locations', locationRoutes);
 router.use('/customers', customerRoutes.customers);
+router.use('/vendors/me/promo-codes', require('./promo.routes').vendor);
 router.use('/vendors', vendorRoutes.router); // /vendors/me... must come before /vendors/:slug
 router.use('/vendors', ratingRoutes.vendorMe);
 router.use('/vendors', catalogRoutes.vendorProducts);

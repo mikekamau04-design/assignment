@@ -239,6 +239,7 @@ async function summary(auth, f, format, ctx) {
     ['Revenue adjustments', ksh(s.confirmed.revenueAdjustmentsCents)],
     ['Refunds paid by AfriCart after delivery', ksh(s.confirmed.refundsPaidByAfricartCents)],
     ['Net AfriCart revenue (confirmed)', ksh(s.confirmed.netAfricartRevenueCents)],
+    ['Promo codes paid by AfriCart', ksh(s.confirmed.promoDiscountsPaidByAfricartCents)],
     ['Card fees paid by AfriCart', ksh(s.confirmed.cardFeesCents)],
     ['Net after card fees', ksh(s.confirmed.netAfterCardFeesCents)],
     [

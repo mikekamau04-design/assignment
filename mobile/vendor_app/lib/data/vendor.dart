@@ -154,9 +154,14 @@ final categoriesProvider = FutureProvider<List<Category>>((ref) async {
 
 // ---- Products ---------------------------------------------------------------------------
 
-final productsProvider = FutureProvider.autoDispose.family<List<VendorProduct>, ({String? status, String? q})>((ref, f) async {
+final productsProvider = FutureProvider.autoDispose.family<List<VendorProduct>, ({String? status, String? q, bool lowStock})>((
+  ref,
+  f,
+) async {
   ref.watch(currentBranchProvider);
-  final res = await ref.watch(apiClientProvider).get('/vendors/me/products', query: {'status': f.status, 'q': f.q, 'limit': 50});
+  final res = await ref
+      .watch(apiClientProvider)
+      .get('/vendors/me/products', query: {'status': f.status, 'q': f.q, 'limit': 50, if (f.lowStock) 'lowStock': 'true'});
   return res.list.map(VendorProduct.fromJson).toList();
 });
 
@@ -189,6 +194,12 @@ class ProductsRepository {
   Future<void> remove(String id) async {
     await _api.delete('/vendors/me/products/$id');
     _refresh();
+  }
+
+  /// Replaces the product's sizes / weights / colours (an empty list turns them off).
+  Future<void> setOptions(String id, Map<String, Object?> body) async {
+    await _api.put('/vendors/me/products/$id/options', body);
+    _refresh(id);
   }
 
   Future<void> addImages(String id, List<Upload> files) async {

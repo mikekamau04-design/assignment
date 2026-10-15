@@ -18,6 +18,7 @@ class ProductsScreen extends ConsumerStatefulWidget {
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   String? _status;
   String? _q;
+  bool _lowStock = false;
   Timer? _debounce;
 
   @override
@@ -28,7 +29,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filter = (status: _status, q: _q);
+    final filter = (status: _status, q: _q, lowStock: _lowStock);
     return Scaffold(
       appBar: AppBar(title: const Text('Products')),
       floatingActionButton: FloatingActionButton.extended(
@@ -59,6 +60,15 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FilterChip(
+                    avatar: const Icon(Icons.trending_down_rounded, size: 18),
+                    label: const Text('Running low'),
+                    selected: _lowStock,
+                    onSelected: (v) => setState(() => _lowStock = v),
+                  ),
+                ),
                 for (final (label, status) in [('All', null), ...productStatusText.entries.map((e) => (e.value, e.key))])
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -77,8 +87,16 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 empty: EmptyView(
                   icon: Icons.inventory_2_outlined,
                   art: 'shops',
-                  title: _status == null && _q == null ? 'No products yet' : 'Nothing matches',
-                  message: _status == null && _q == null ? 'Add what you sell, with a clear photo and price.' : null,
+                  title: _lowStock
+                      ? 'Nothing is running low'
+                      : _status == null && _q == null
+                      ? 'No products yet'
+                      : 'Nothing matches',
+                  message: _lowStock
+                      ? 'You get a notification when a product falls to its alert level.'
+                      : _status == null && _q == null
+                      ? 'Add what you sell, with a clear photo and price.'
+                      : null,
                 ),
                 data: (list) => ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
@@ -125,11 +143,20 @@ class _ProductTile extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     Text(
-                      '${formatKes(p.priceCents)} · $available in stock${p.reservedQuantity > 0 ? ' (${p.reservedQuantity} in unpaid orders)' : ''}',
+                      '${p.options.isEmpty ? '' : 'From '}${formatKes(p.priceCents)} · $available in stock'
+                      '${p.options.isEmpty ? '' : ' across ${p.options.length} ${(p.optionName ?? 'option').toLowerCase()}s'}'
+                      '${p.reservedQuantity > 0 ? ' (${p.reservedQuantity} in unpaid orders)' : ''}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 6),
-                    StatusChip(p.status, label: productStatusText[p.status]),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        StatusChip(p.status, label: productStatusText[p.status]),
+                        if (p.lowStock && p.status != 'OUT_OF_STOCK') const StatusChip('PENDING', label: 'Running low'),
+                      ],
+                    ),
                     if (p.moderationReason != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),

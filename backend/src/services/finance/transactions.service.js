@@ -445,9 +445,10 @@ async function summary(f) {
   const deliveryShare = rev.PLATFORM_DELIVERY_SHARE ?? 0;
   const serviceFees = rev.SERVICE_FEE ?? 0;
   const refundsByAfricart = -(rev.REFUND ?? 0); // refunds AfriCart paid after delivery
+  const promoDiscounts = -(rev.PROMO_DISCOUNT ?? 0); // AfriCart promo codes (UPDATE-7)
   const net = Object.values(rev).reduce((n, v) => n + v, 0);
   // Corrections, reversals and anything else booked on the revenue account.
-  const revenueAdjustments = net - commission - deliveryShare - serviceFees + refundsByAfricart;
+  const revenueAdjustments = net - commission - deliveryShare - serviceFees + refundsByAfricart + promoDiscounts;
 
   return {
     period: { from: f.from, to: f.to },
@@ -462,6 +463,7 @@ async function summary(f) {
       riderEarningsCents: Number(o.rider_earnings),
       revenueAdjustmentsCents: revenueAdjustments,
       refundsPaidByAfricartCents: refundsByAfricart,
+      promoDiscountsPaidByAfricartCents: promoDiscounts,
       netAfricartRevenueCents: net,
       cardFeesCents: paymentFees,
       netAfterCardFeesCents: net - paymentFees,

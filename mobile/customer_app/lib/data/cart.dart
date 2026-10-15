@@ -19,9 +19,10 @@ class CartController extends AsyncNotifier<Cart> {
     return Cart.fromJson(res.data);
   }
 
-  Future<String?> add(String productId, {int quantity = 1}) async {
+  Future<String?> add(String productId, {int quantity = 1, String? optionId}) async {
     final res = await _api.post('/cart/items', {
       'productId': productId,
+      'optionId': ?optionId,
       'quantity': quantity,
       if (_addressId != null) 'addressId': _addressId,
     });

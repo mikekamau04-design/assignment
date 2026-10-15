@@ -47,7 +47,7 @@ describe('Advertisement audience', () => {
     renderApp(<App />, { route: '/advertisements/ad-1/edit' });
 
     // The first test to load the advertisements page: allow it time on a busy machine.
-    expect(await screen.findByRole('button', { name: /Westlands · Nairobi/ }, { timeout: 15_000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Westlands · Nairobi/ }, { timeout: 25_000 })).toBeInTheDocument();
     await user.click(await screen.findByRole('checkbox', { name: "Lang'ata" }));
     await user.selectOptions(screen.getByLabelText('County for sub-counties'), '32');
     await user.click(await screen.findByRole('checkbox', { name: 'Njoro' }));

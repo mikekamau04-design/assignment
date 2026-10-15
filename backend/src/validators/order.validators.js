@@ -24,12 +24,28 @@ const orderStatus = z.enum([
 ]);
 const reason = z.string().trim().min(5, 'Give a reason (at least 5 characters)').max(500);
 
+// Promo codes are letters, numbers and dashes (UPDATE-7); case does not matter.
+const promoCode = z
+  .string()
+  .trim()
+  .min(3, 'Enter the promo code')
+  .max(20)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/, 'Promo codes are letters, numbers and dashes');
+
 module.exports = {
   checkout: z.strictObject({
+    promoCode: promoCode.optional(),
+    // A one-hour delivery slot (its start); omitted = as soon as possible (UPDATE-8).
+    deliverAt: z.iso.datetime({ offset: true }).optional(),
     addressId: f.uuid,
     deliveryInstructions: z.string().trim().max(300).optional(),
   }),
-  quote: z.strictObject({ addressId: f.uuid }),
+  quote: z.strictObject({
+    addressId: f.uuid,
+    promoCode: promoCode.optional(),
+    deliverAt: z.iso.datetime({ offset: true }).optional(),
+  }),
+  deliverySlots: z.object({ addressId: f.uuid }),
   orderParams: z.object({ id: f.uuid }),
   customerList: z.object({ status: orderStatus.optional(), page, limit }),
   customerCancel: z.strictObject({ reason: z.string().trim().max(300).optional() }),

@@ -7,6 +7,11 @@ import '../../data/cart.dart';
 
 /// Adds one to the cart from anywhere, with a "View cart" shortcut.
 Future<void> quickAdd(BuildContext context, WidgetRef ref, Product p) async {
+  // A size, weight or colour must be chosen first: that happens on the product page.
+  if (p.hasOptions) {
+    await context.push('/product/${p.id}');
+    return;
+  }
   try {
     await ref.read(cartProvider.notifier).add(p.id);
     if (!context.mounted) return;

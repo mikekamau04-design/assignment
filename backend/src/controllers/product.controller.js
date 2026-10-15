@@ -31,6 +31,11 @@ async function vendorUpdate(req, res) {
   return sendSuccess(res, product, { message: 'Product updated.' });
 }
 
+async function vendorSetOptions(req, res) {
+  const product = await productService.setOptions(req.auth.userId, req.valid.params.id, req.valid.body);
+  return sendSuccess(res, product, { message: product.options.length ? 'Options saved.' : 'Options removed.' });
+}
+
 async function vendorDelete(req, res) {
   await productService.remove(req.auth.userId, req.valid.params.id);
   return sendSuccess(res, null, { message: 'Product deleted.' });
@@ -91,6 +96,7 @@ module.exports = {
   vendorGet,
   vendorCreate,
   vendorUpdate,
+  vendorSetOptions,
   vendorDelete,
   vendorAddImages,
   vendorRemoveImage,

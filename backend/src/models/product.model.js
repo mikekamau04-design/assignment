@@ -10,11 +10,20 @@ const IMAGES_JSON = `
                             ORDER BY pi.sort_order, pi.created_at), '[]'::json)
      FROM product_images pi WHERE pi.product_id = p.id) AS images`;
 
+/** Options (size, weight, colour...) as a JSON array, in display order (UPDATE-6). */
+const OPTIONS_JSON = `
+  (SELECT coalesce(json_agg(json_build_object('id', o.id, 'label', o.label, 'price', o.unit_price_cents,
+                                              'stock', o.stock_qty, 'reserved', o.reserved_qty, 'sku', o.sku)
+                            ORDER BY o.sort_order, o.created_at), '[]'::json)
+     FROM product_options o WHERE o.product_id = p.id AND o.deleted_at IS NULL) AS options`;
+
 const PRODUCT_SELECT = `
   p.id, p.shop_id, p.name, p.description, p.unit_price_cents, p.stock_qty, p.reserved_qty, p.sku, p.status,
   p.moderation_reason, p.approved_at, p.created_at, p.updated_at, p.deleted_at,
   p.category_id, cat.name::text AS category_name, p.subcategory_id, sub.name::text AS subcategory_name,
-  ${IMAGES_JSON}`;
+  p.option_name, p.low_stock_threshold,
+  ${IMAGES_JSON},
+  ${OPTIONS_JSON}`;
 
 const PRODUCT_FROM = `
   FROM products p
@@ -35,9 +44,31 @@ function toApi(r, { forVendor = false } = {}) {
     inStock: r.status === 'ACTIVE' && available > 0,
     availableQuantity: available,
     status: r.status,
+    // With options, `price` is the lowest option price ("from KES ...") and each option has its own.
+    optionName: r.option_name ?? null,
+    options: (r.options || []).map((o) => {
+      const left = Math.max(0, o.stock - o.reserved);
+      return {
+        id: o.id,
+        label: o.label,
+        price: { amountCents: o.price, currency: 'KES' },
+        inStock: r.status === 'ACTIVE' && left > 0,
+        availableQuantity: left,
+        ...(forVendor ? { stockQuantity: o.stock, reservedQuantity: o.reserved, sku: o.sku } : {}),
+      };
+    }),
   };
   if (forVendor) {
+    const low = r.low_stock_threshold;
+    const lowLines = (r.options || []).length
+      ? r.options.filter((o) => o.stock - o.reserved <= low).length
+      : available <= low
+        ? 1
+        : 0;
     Object.assign(product, {
+      lowStockThreshold: low,
+      // Something is at or below its low-stock level (the vendor's "running low" list).
+      lowStock: low > 0 && lowLines > 0,
       sku: r.sku,
       stockQuantity: r.stock_qty,
       reservedQuantity: r.reserved_qty,

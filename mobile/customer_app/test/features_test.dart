@@ -312,4 +312,206 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Visa •••• 4242: Successful'), findsOneWidget);
   });
+
+  testWidgets('a product sold in sizes: the customer picks one, and its price goes to the cart', (tester) async {
+    final api = await startApp(tester, {
+      ...signedInRoutes(),
+      'GET /products/p9': (_) => (
+        200,
+        ok({
+          ...productJson(id: 'p9', name: 'Tomatoes', cents: 12000),
+          'optionName': 'Weight',
+          'options': [
+            {
+              'id': 'o1',
+              'label': '1 kg',
+              'price': {'amountCents': 12000},
+              'inStock': true,
+              'availableQuantity': 10,
+            },
+            {
+              'id': 'o2',
+              'label': '2 kg',
+              'price': {'amountCents': 22000},
+              'inStock': true,
+              'availableQuantity': 4,
+            },
+            {
+              'id': 'o3',
+              'label': '5 kg',
+              'price': {'amountCents': 50000},
+              'inStock': false,
+              'availableQuantity': 0,
+            },
+          ],
+        }),
+      ),
+      'POST /cart/items': (_) => (200, ok(cartJson())),
+    });
+    unawaited(GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/product/p9'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('From KES 120'), findsOneWidget);
+    expect(find.text('Choose weight'), findsWidgets);
+    expect(find.text('5 kg · sold out'), findsOneWidget);
+    // Nothing can be added until a weight is chosen.
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Choose weight')).onPressed, isNull);
+
+    await tester.tap(find.text('2 kg · KES 220'));
+    await tester.pumpAndSettle();
+    expect(find.text('KES 220'), findsOneWidget);
+    await tester.tap(find.text('Add · KES 220'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/cart/items').single.data, {'productId': 'p9', 'optionId': 'o2', 'quantity': 1, 'addressId': 'a1'});
+    expect(find.text('1 × Tomatoes (2 kg) added to cart'), findsOneWidget);
+  });
+
+  testWidgets('a promo code is checked by the server, shown in the price, and sent with the order', (tester) async {
+    Map<String, Object?> quote({bool promo = false}) => {
+      'itemsSubtotalCents': 50000,
+      'deliveryFeeCents': 6000,
+      'serviceFeeCents': 0,
+      'discountCents': promo ? 5000 : 0,
+      'promo': promo ? {'code': 'LAUNCH10', 'summary': '10% off', 'discountCents': 5000} : null,
+      'totalCents': promo ? 51000 : 56000,
+      'delivery': {'distanceKm': 2.1, 'shopCount': 1},
+    };
+    final api = await startApp(tester, {
+      ...signedInRoutes(),
+      'GET /cart': (_) => (200, ok(cartJson())),
+      'POST /orders/quote': (r) {
+        final code = (r.data as Map)['promoCode'];
+        if (code == null) return (200, ok(quote()));
+        if (code != 'LAUNCH10') {
+          return (422, {'success': false, 'errorCode': 'PROMO_INVALID', 'message': 'That code has expired.', 'requestId': 'r1'});
+        }
+        return (200, ok(quote(promo: true)));
+      },
+      'POST /orders/checkout': (_) => (
+        201,
+        ok({
+          'id': 'o1',
+          'orderNumber': 'AFC-2610-PROMO1',
+          'status': 'PENDING_PAYMENT',
+          'paymentStatus': 'PENDING',
+          'totals': {'totalCents': 51000, 'discountCents': 5000},
+        }),
+      ),
+      'GET /orders/o1': (_) => (
+        200,
+        ok({
+          'id': 'o1',
+          'orderNumber': 'AFC-2610-PROMO1',
+          'status': 'PENDING_PAYMENT',
+          'paymentStatus': 'PENDING',
+          'placedAt': '2026-10-15T10:00:00Z',
+          'totals': {'itemsSubtotalCents': 50000, 'deliveryFeeCents': 6000, 'discountCents': 5000, 'totalCents': 51000},
+          'shops': [],
+          'timeline': [],
+        }),
+      ),
+    });
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go to checkout'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Promo code'), 'old5');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(find.text('That code has expired.'), findsOneWidget);
+    expect(find.text('KES 560'), findsOneWidget); // the price without a code
+
+    await tester.enterText(find.widgetWithText(TextField, 'Promo code'), 'launch10');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(find.text('LAUNCH10'), findsOneWidget); // applied
+    await tester.ensureVisible(find.text('Promo LAUNCH10'));
+    expect(find.text('−KES 50'), findsOneWidget);
+    expect(find.text('KES 510'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Place order'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/orders/checkout').single.data, {'addressId': 'a1', 'promoCode': 'LAUNCH10'});
+  });
+
+  testWidgets('a shop closed now: the customer schedules delivery for tomorrow 10:00–11:00', (tester) async {
+    // Tomorrow 10:00 and 11:00 Nairobi time (07:00 and 08:00 UTC).
+    final t = DateTime.now().toUtc().add(const Duration(days: 1));
+    final ten = DateTime.utc(t.year, t.month, t.day, 7);
+    final eleven = ten.add(const Duration(hours: 1));
+    final day = nairobiDay(ten);
+    final closedNow = cartJson(shopIssues: ['SHOP_CLOSED'], canCheckout: false);
+    (closedNow['summary']! as Map<String, Object?>)['canSchedule'] = true;
+    final api = await startApp(tester, {
+      ...signedInRoutes(),
+      'GET /cart': (_) => (200, ok(closedNow)),
+      'GET /orders/delivery-slots': (_) => (
+        200,
+        ok({
+          'maxDays': 7,
+          'minLeadMinutes': 90,
+          'shopsWithoutHours': [],
+          'days': [
+            {
+              'date': day,
+              'slots': [
+                {'start': ten.toIso8601String(), 'end': eleven.toIso8601String()},
+                {'start': eleven.toIso8601String(), 'end': eleven.add(const Duration(hours: 1)).toIso8601String()},
+              ],
+            },
+          ],
+        }),
+      ),
+      'POST /orders/quote': (r) => (
+        200,
+        ok({
+          'itemsSubtotalCents': 10000,
+          'deliveryFeeCents': 6000,
+          'serviceFeeCents': 0,
+          'totalCents': 16000,
+          'scheduledFor': (r.data as Map)['deliverAt'],
+          'delivery': {'distanceKm': 2.1, 'shopCount': 1},
+        }),
+      ),
+      'POST /orders/checkout': (_) => (
+        201,
+        ok({
+          'id': 'o1',
+          'orderNumber': 'AFC-2610-LATER1',
+          'status': 'PENDING_PAYMENT',
+          'paymentStatus': 'PENDING',
+          'totals': {'totalCents': 16000},
+        }),
+      ),
+      'GET /orders/o1': (_) => (
+        200,
+        ok({
+          'id': 'o1',
+          'orderNumber': 'AFC-2610-LATER1',
+          'status': 'PENDING_PAYMENT',
+          'paymentStatus': 'PENDING',
+          'placedAt': '2026-10-15T10:00:00Z',
+          'totals': {'itemsSubtotalCents': 10000, 'deliveryFeeCents': 6000, 'totalCents': 16000},
+          'shops': [],
+          'timeline': [],
+        }),
+      ),
+    });
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Go to checkout'), findsNothing);
+    await tester.tap(find.text('Schedule for later'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('A shop is closed right now: choose a time when it is open.'), findsOneWidget);
+    expect(find.text('Tomorrow'), findsOneWidget);
+    // Nothing to place until a time is chosen.
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Place order')).onPressed, isNull);
+    await tester.tap(find.text('10:00–11:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Place order for'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/orders/checkout').single.data, {'addressId': 'a1', 'deliverAt': ten.toIso8601String()});
+  });
 }

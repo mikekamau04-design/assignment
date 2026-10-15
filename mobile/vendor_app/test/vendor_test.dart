@@ -240,9 +240,141 @@ void main() {
       'subcategoryId': 12,
       'priceCents': 12000,
       'stockQuantity': 40,
+      'lowStockThreshold': 5, // alert when 5 are left (the default)
     });
     expect(find.text('Edit product'), findsOneWidget); // next: add a photo
     expect(find.text('Waiting for review'), findsOneWidget);
+  });
+
+  testWidgets('a product gets sizes with their own price and stock, and shows when it is running low', (tester) async {
+    Map<String, Object?> product({bool withOptions = false}) => {
+      'id': 'p9',
+      'name': 'T-shirt',
+      'price': {'amountCents': withOptions ? 80000 : 90000},
+      'category': {'id': 2, 'name': 'Groceries'},
+      'subcategory': {'id': 12, 'name': 'Fruits & Vegetables'},
+      'status': 'ACTIVE',
+      'stockQuantity': withOptions ? 7 : 3,
+      'reservedQuantity': 0,
+      'approved': true,
+      'images': [],
+      'lowStockThreshold': 5,
+      'lowStock': true,
+      'optionName': withOptions ? 'Size' : null,
+      'options': withOptions
+          ? [
+              {
+                'id': 'o1',
+                'label': 'M',
+                'price': {'amountCents': 80000},
+                'stockQuantity': 3,
+                'reservedQuantity': 0,
+              },
+              {
+                'id': 'o2',
+                'label': 'L',
+                'price': {'amountCents': 90000},
+                'stockQuantity': 4,
+                'reservedQuantity': 0,
+              },
+            ]
+          : [],
+    };
+    var saved = false;
+    final api = await startVendorApp(tester, {
+      ...vendorRoutes(),
+      'GET /vendors/me/products': (r) => (200, ok([product(withOptions: saved)], meta: {'page': 1, 'limit': 50, 'total': 1})),
+      'GET /vendors/me/products/p9': (_) => (200, ok(product(withOptions: saved))),
+      'PUT /vendors/me/products/p9/options': (_) {
+        saved = true;
+        return (200, ok(product(withOptions: true)));
+      },
+    });
+    await tester.tap(find.text('Products'));
+    await tester.pumpAndSettle();
+    expect(find.text('Running low'), findsWidgets); // the filter and the product's badge
+    await tester.tap(find.text('Running low').first);
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/vendors/me/products').last.uri.queryParameters['lowStock'], 'true');
+
+    await tester.tap(find.text('T-shirt'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sold in sizes, weights or colours? Add options'));
+    await tester.tap(find.text('Sold in sizes, weights or colours? Add options'));
+    await tester.pumpAndSettle();
+
+    // Starts with the product's own price and stock as the first option.
+    final labels = find.widgetWithText(TextFormField, 'Option 1');
+    await tester.enterText(labels, 'M');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Option 2'), 'L');
+    final prices = find.widgetWithText(TextFormField, 'Price');
+    final stocks = find.widgetWithText(TextFormField, 'In stock');
+    await tester.enterText(prices.at(0), '800');
+    await tester.enterText(stocks.at(0), '3');
+    await tester.enterText(prices.at(1), '900');
+    await tester.enterText(stocks.at(1), '4');
+    await tester.ensureVisible(find.text('Save options'));
+    await tester.tap(find.text('Save options'));
+    await tester.pumpAndSettle();
+
+    expect(api.calls('PUT', '/vendors/me/products/p9/options').single.data, {
+      'optionName': 'Size',
+      'options': [
+        {'label': 'M', 'priceCents': 80000, 'stockQuantity': 3},
+        {'label': 'L', 'priceCents': 90000, 'stockQuantity': 4},
+      ],
+    });
+    // Back on the product: price and stock are now per size.
+    expect(find.text('2 sizes'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Price'), findsNothing);
+  });
+
+  testWidgets('the shop makes its own promo code, and can stop it', (tester) async {
+    var codes = <Map<String, Object?>>[];
+    final api = await startVendorApp(tester, {
+      ...vendorRoutes(),
+      'GET /vendors/me/promo-codes': (_) => (200, ok(codes, meta: {'page': 1, 'limit': 50, 'total': codes.length})),
+      'POST /vendors/me/promo-codes': (r) {
+        final b = r.data as Map;
+        codes = [
+          {
+            'id': 'c1',
+            'code': '${b['code']}'.toUpperCase(),
+            'summary': '10% off (up to KES 200)',
+            'isActive': true,
+            'uses': 0,
+            'discountGivenCents': 0,
+          },
+        ];
+        return (201, ok(codes.first));
+      },
+      'PATCH /vendors/me/promo-codes/c1': (r) {
+        codes = [
+          {...codes.first, 'isActive': (r.data as Map)['isActive']},
+        ];
+        return (200, ok(codes.first));
+      },
+    });
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Promo codes'));
+    await tester.pumpAndSettle();
+    expect(find.text('No promo codes yet'), findsOneWidget);
+
+    await tester.tap(find.text('New code'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Code'), 'mama10');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Percent off'), '10');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Most it can take off (optional)'), '200');
+    await tester.ensureVisible(find.text('Create code'));
+    await tester.tap(find.text('Create code'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/vendors/me/promo-codes').single.data, {'code': 'mama10', 'percent': 10, 'maxDiscountCents': 20000});
+
+    expect(find.text('MAMA10'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(api.calls('PATCH', '/vendors/me/promo-codes/c1').single.data, {'isActive': false});
   });
 
   testWidgets('a new-order notification asks to be turned on, and tapping one opens the order', (tester) async {
@@ -518,8 +650,11 @@ void main() {
     });
     expect(find.text('Naivas Westlands'), findsWidgets);
 
-    await tester.tap(find.byTooltip('Switch branch'));
+    // Opened through the menu button itself: a tap on the app bar can land on a passing
+    // overlay (the notification prompt), which made this test fail now and then.
+    tester.state<PopupMenuButtonState<String>>(find.byType(PopupMenuButton<String>)).showButtonMenu();
     await tester.pumpAndSettle();
+    expect(find.byType(CheckedPopupMenuItem<String>), findsNWidgets(2));
     await tester.tap(find.text('Naivas Nakuru').last);
     await tester.pumpAndSettle();
     expect(api.calls('GET', '/vendors/me').last.headers['X-Shop-Id'], 's2');

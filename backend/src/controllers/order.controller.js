@@ -7,7 +7,13 @@ const { requestContext } = require('../utils/requestContext');
 
 // ---- Customer -----------------------------------------------------------------
 async function quote(req, res) {
-  return sendSuccess(res, await checkoutService.quote(req.auth.userId, req.valid.body.addressId));
+  const { addressId, promoCode, deliverAt } = req.valid.body;
+  return sendSuccess(res, await checkoutService.quote(req.auth.userId, addressId, promoCode, deliverAt));
+}
+
+/** One-hour slots the cart's shops can all serve (scheduled delivery). */
+async function deliverySlots(req, res) {
+  return sendSuccess(res, await checkoutService.deliverySlots(req.auth.userId, req.valid.query.addressId));
 }
 
 async function checkout(req, res) {
@@ -67,6 +73,7 @@ async function adminCancel(req, res) {
 /** Pretends the customer paid (until M-Pesa is connected in Phase 10). Never mounted outside development. */
 module.exports = {
   quote,
+  deliverySlots,
   checkout,
   list,
   get,

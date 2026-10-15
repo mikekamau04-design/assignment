@@ -13,6 +13,12 @@ FROM (VALUES
    'Customers can only buy from shops within this distance of their delivery address (km).', true),
 
   -- Delivery limits
+  ('delivery.schedule_max_days', '7', 'INTEGER', 1, 30, 'Delivery',
+   'Customers can schedule a delivery up to this many days ahead.', true),
+  ('delivery.schedule_min_lead_minutes', '90', 'INTEGER', 30, 720, 'Delivery',
+   'The earliest delivery slot starts at least this long from now.', true),
+  ('delivery.scheduled_dispatch_lead_minutes', '45', 'INTEGER', 10, 240, 'Delivery',
+   'A rider is offered a scheduled delivery this long before its slot starts.', false),
   ('delivery.max_vendors_per_order', '5', 'INTEGER', 1, 10, 'Delivery',
    'Maximum number of different shops in one checkout.', true),
   ('delivery.max_route_km', '60', 'NUMBER', 5, 300, 'Delivery',

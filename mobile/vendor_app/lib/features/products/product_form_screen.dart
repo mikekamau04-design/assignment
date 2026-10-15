@@ -41,6 +41,7 @@ class _ProductFormState extends ConsumerState<_ProductForm> {
   late final _price = TextEditingController(text: widget.product == null ? '' : '${widget.product!.priceCents ~/ 100}');
   late final _stock = TextEditingController(text: widget.product == null ? '' : '${widget.product!.stockQuantity}');
   late final _sku = TextEditingController(text: widget.product?.sku);
+  late final _lowAt = TextEditingController(text: '${widget.product?.lowStockThreshold ?? 5}');
   late int? _categoryId = widget.product?.category?.id;
   late int? _subcategoryId = widget.product?.subcategory?.id;
   bool _busy = false;
@@ -49,9 +50,12 @@ class _ProductFormState extends ConsumerState<_ProductForm> {
 
   bool get _editing => widget.product != null;
 
+  /// With sizes / weights / colours, price and stock are set per option instead.
+  bool get _hasOptions => widget.product?.options.isNotEmpty ?? false;
+
   @override
   void dispose() {
-    for (final c in [_name, _description, _price, _stock, _sku]) {
+    for (final c in [_name, _description, _price, _stock, _sku, _lowAt]) {
       c.dispose();
     }
     super.dispose();
@@ -63,9 +67,10 @@ class _ProductFormState extends ConsumerState<_ProductForm> {
     'categoryId': _categoryId,
     'subcategoryId': _subcategoryId,
     // Prices are whole shillings; the API stores cents (KES 45 = 4500).
-    'priceCents': int.parse(_price.text.trim()) * 100,
-    'stockQuantity': int.parse(_stock.text.trim()),
+    if (!_hasOptions) 'priceCents': int.parse(_price.text.trim()) * 100,
+    if (!_hasOptions) 'stockQuantity': int.parse(_stock.text.trim()),
     'sku': _sku.text.trim().isEmpty ? null : _sku.text.trim(),
+    'lowStockThreshold': int.tryParse(_lowAt.text.trim()) ?? 5,
   };
 
   Future<void> _save() async {
@@ -261,38 +266,72 @@ class _ProductFormState extends ConsumerState<_ProductForm> {
               validator: (v) => v == null ? 'Choose a subcategory' : null,
             ),
             Gap.m,
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _price,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(labelText: 'Price', prefixText: 'KES ', errorText: fe['priceCents']),
-                    validator: (v) {
-                      final n = int.tryParse((v ?? '').trim());
-                      if (n == null || n < 1) return 'At least KES 1';
-                      if (n > 10000000) return 'At most KES 10,000,000';
-                      return null;
-                    },
+            if (_hasOptions)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.tune_rounded),
+                  title: Text('${p!.options.length} ${(p.optionName ?? 'option').toLowerCase()}s'),
+                  subtitle: Text([for (final o in p.options) '${o.label}: ${formatKes(o.priceCents)}, ${o.available} left'].join('\n')),
+                  isThreeLine: p.options.length > 1,
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/product/${p.id}/options'),
+                ),
+              )
+            else ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _price,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(labelText: 'Price', prefixText: 'KES ', errorText: fe['priceCents']),
+                      validator: (v) {
+                        final n = int.tryParse((v ?? '').trim());
+                        if (n == null || n < 1) return 'At least KES 1';
+                        if (n > 10000000) return 'At most KES 10,000,000';
+                        return null;
+                      },
+                    ),
+                  ),
+                  Gap.m,
+                  Expanded(
+                    child: TextFormField(
+                      controller: _stock,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(labelText: 'In stock', errorText: fe['stockQuantity']),
+                      validator: (v) => int.tryParse((v ?? '').trim()) == null ? 'How many do you have?' : null,
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text('Whole shillings only: M-Pesa does not move cents.', style: TextStyle(fontSize: 12)),
+              ),
+              if (_editing)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => context.push('/product/${p!.id}/options'),
+                    icon: const Icon(Icons.tune_rounded),
+                    label: const Text('Sold in sizes, weights or colours? Add options'),
                   ),
                 ),
-                Gap.m,
-                Expanded(
-                  child: TextFormField(
-                    controller: _stock,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(labelText: 'In stock', errorText: fe['stockQuantity']),
-                    validator: (v) => int.tryParse((v ?? '').trim()) == null ? 'How many do you have?' : null,
-                  ),
-                ),
-              ],
-            ),
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text('Whole shillings only: M-Pesa does not move cents.', style: TextStyle(fontSize: 12)),
+            ],
+            Gap.m,
+            TextFormField(
+              controller: _lowAt,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: 'Alert me when stock falls to',
+                helperText: 'You get a notification. 0 = no alerts.',
+                errorText: fe['lowStockThreshold'],
+              ),
+              validator: (v) => int.tryParse((v ?? '').trim()) == null ? 'Enter a number (0 for no alerts)' : null,
             ),
             Gap.m,
             TextFormField(

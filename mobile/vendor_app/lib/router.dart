@@ -15,6 +15,8 @@ import 'features/home/dashboard_screen.dart';
 import 'features/orders/order_screen.dart';
 import 'features/orders/orders_screen.dart';
 import 'features/products/product_form_screen.dart';
+import 'features/products/product_options_screen.dart';
+import 'features/account/promo_codes_screen.dart';
 import 'features/products/products_screen.dart';
 import 'features/shell.dart';
 import 'features/account/branches_screen.dart';
@@ -87,6 +89,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/product/new', builder: (_, _) => const ProductFormScreen()),
       GoRoute(
+        path: '/product/:id/options',
+        builder: (_, s) => ProductOptionsScreen(productId: s.pathParameters['id']!),
+      ),
+      GoRoute(
         path: '/product/:id',
         builder: (_, s) => ProductFormScreen(productId: s.pathParameters['id']),
       ),
@@ -98,6 +104,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/documents', builder: (_, _) => const DocumentsScreen()),
       GoRoute(path: '/branches', builder: (_, _) => const BranchesScreen()),
+      GoRoute(path: '/promo-codes', builder: (_, _) => const PromoCodesScreen()),
       GoRoute(
         path: '/notifications',
         builder: (_, _) => NotificationsScreen(

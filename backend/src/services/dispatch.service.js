@@ -60,7 +60,7 @@ async function ridersToSkip(q, deliveryId) {
 async function offerNext(deliveryId) {
   return db.withTransaction(async (c) => {
     const { rows } = await c.query(
-      `SELECT d.id, d.status, d.order_id, o.status AS order_status, o.payment_status, o.order_number
+      `SELECT d.id, d.status, d.order_id, o.status AS order_status, o.payment_status, o.order_number, o.scheduled_for
          FROM deliveries d JOIN orders o ON o.id = d.order_id
         WHERE d.id = $1 FOR UPDATE OF d SKIP LOCKED`,
       [deliveryId],
@@ -68,6 +68,11 @@ async function offerNext(deliveryId) {
     const d = rows[0];
     if (!d || d.status !== 'PENDING_ASSIGNMENT' || d.payment_status !== 'SUCCESSFUL') return null;
     if (!DISPATCHABLE_ORDER.includes(d.order_status)) return null;
+    // A scheduled delivery waits until shortly before its slot (UPDATE-8).
+    if (d.scheduled_for) {
+      const lead = Number(await settings.get('delivery.scheduled_dispatch_lead_minutes', c));
+      if (new Date(d.scheduled_for).getTime() - lead * 60_000 > Date.now()) return null;
+    }
 
     const start = await firstPickup(c, d.id);
     if (!start) return null;
@@ -289,8 +294,9 @@ async function dispatchPending({ batch = 50, alertAfterMinutes } = {}) {
   const { rows } = await db.query(
     `SELECT d.id FROM deliveries d JOIN orders o ON o.id = d.order_id
       WHERE d.status = 'PENDING_ASSIGNMENT' AND o.payment_status = 'SUCCESSFUL' AND o.status = ANY($1::order_status[])
+        AND (o.scheduled_for IS NULL OR o.scheduled_for - make_interval(mins => $3) <= now())
       ORDER BY d.created_at LIMIT $2`,
-    [DISPATCHABLE_ORDER, batch],
+    [DISPATCHABLE_ORDER, batch, Number(await settings.get('delivery.scheduled_dispatch_lead_minutes'))],
   );
   let offered = 0;
   for (const { id } of rows) if (await offerNext(id)) offered += 1;
@@ -303,8 +309,10 @@ async function dispatchPending({ batch = 50, alertAfterMinutes } = {}) {
           AND o.status = ANY($1::order_status[])
           AND EXISTS (SELECT 1 FROM order_status_history h WHERE h.order_id = o.id AND h.to_status = 'PAYMENT_CONFIRMED'
                         AND h.created_at < now() - make_interval(mins => $2))
+          -- A scheduled delivery is only late once its riders were due to be asked.
+          AND (o.scheduled_for IS NULL OR o.scheduled_for - make_interval(mins => $3) < now() - make_interval(mins => $2))
         FOR UPDATE OF d SKIP LOCKED`,
-      [DISPATCHABLE_ORDER, minutes],
+      [DISPATCHABLE_ORDER, minutes, Number(await settings.get('delivery.scheduled_dispatch_lead_minutes', c))],
     );
     for (const w of waiting) {
       await c.query('UPDATE deliveries SET no_rider_alerted_at = now() WHERE id = $1', [w.id]);

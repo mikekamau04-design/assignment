@@ -30,3 +30,20 @@ String humanize(String code) {
   final s = code.replaceAll(RegExp(r'[_.-]+'), ' ').toLowerCase().trim();
   return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
+
+/// A one-hour delivery slot: "Tue 16 Oct, 10:00–11:00" (Nairobi time).
+String formatSlot(DateTime start) {
+  final s = toNairobi(start);
+  final e = toNairobi(start.add(const Duration(hours: 1)));
+  return '${DateFormat('EEE d MMM, HH:mm').format(s)}–${DateFormat('HH:mm').format(e)}';
+}
+
+/// The Nairobi calendar day, "2026-10-16" (to group or compare days).
+String nairobiDay(DateTime t) => DateFormat('yyyy-MM-dd').format(toNairobi(t));
+
+/// "Today", "Tomorrow" or "Thu 17 Oct" for a Nairobi day ("2026-10-17").
+String formatDayLabel(String day) {
+  if (day == nairobiDay(DateTime.now())) return 'Today';
+  if (day == nairobiDay(DateTime.now().add(const Duration(days: 1)))) return 'Tomorrow';
+  return DateFormat('EEE d MMM').format(DateTime.parse(day));
+}

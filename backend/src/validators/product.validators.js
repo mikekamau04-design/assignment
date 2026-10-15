@@ -26,6 +26,8 @@ const sku = z
   .regex(/^[A-Za-z0-9._-]{1,64}$/, 'SKU may contain letters, numbers, . _ and -')
   .nullable();
 
+const lowStockThreshold = z.number().int().min(0).max(100_000);
+
 const createProduct = z.strictObject({
   name,
   description: description.optional(),
@@ -34,7 +36,37 @@ const createProduct = z.strictObject({
   priceCents,
   stockQuantity,
   sku: sku.optional(),
+  lowStockThreshold: lowStockThreshold.optional(),
 });
+
+/** The full list of options (UPDATE-6). An empty list turns options off (price and stock set on the product again). */
+const setOptions = z
+  .strictObject({
+    optionName: z.string().trim().min(1).max(30).nullable(),
+    options: z
+      .array(
+        z.strictObject({
+          id: f.uuid.optional(), // an existing option; without it, a new one
+          label: z.string().trim().min(1, 'Name each option').max(60),
+          priceCents,
+          stockQuantity,
+          sku: sku.optional(),
+        }),
+      )
+      .max(50, 'At most 50 options'),
+    // When options are turned off, the product needs its own price and stock again.
+    priceCents: priceCents.optional(),
+    stockQuantity: stockQuantity.optional(),
+  })
+  .refine((b) => b.options.length !== 1, { message: 'Add at least two options, or none', path: ['options'] })
+  .refine((b) => new Set(b.options.map((o) => o.label.toLowerCase())).size === b.options.length, {
+    message: 'Each option needs a different name',
+    path: ['options'],
+  })
+  .refine((b) => b.options.length > 0 || (b.priceCents !== undefined && b.stockQuantity !== undefined), {
+    message: 'Without options, give the product a price and stock',
+    path: ['priceCents'],
+  });
 
 const updateProduct = z
   .strictObject({
@@ -46,12 +78,15 @@ const updateProduct = z
     stockQuantity: stockQuantity.optional(),
     sku: sku.optional(),
     status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+    lowStockThreshold: lowStockThreshold.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to update' });
 
 const vendorList = z.object({
   status: z.enum(['PENDING_APPROVAL', 'ACTIVE', 'INACTIVE', 'OUT_OF_STOCK', 'SUSPENDED']).optional(),
   q: z.string().trim().min(1).max(80).optional(),
+  // Only products at or below their low-stock level.
+  lowStock: z.enum(['true', 'false']).optional(),
   page,
   limit,
 });
@@ -106,6 +141,7 @@ const adminEdit = z
 module.exports = {
   createProduct,
   updateProduct,
+  setOptions,
   vendorList,
   productParams,
   imageParams,

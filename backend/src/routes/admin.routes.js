@@ -29,6 +29,7 @@ const admin = require('../controllers/admin.controller');
 const av = require('../validators/admin.validators');
 const securityRoutes = require('./security.routes');
 const supportRoutes = require('./support.routes');
+const promoRoutes = require('./promo.routes');
 const { validate } = require('../middleware/validate');
 const { authenticate } = require('../middleware/authenticate');
 const { requireApp, requirePermission } = require('../middleware/authorize');
@@ -377,5 +378,8 @@ router.use('/security', securityRoutes);
 
 // Support inbox (support.manage)
 router.use('/support', supportRoutes.admin);
+
+// Promo codes (promotions.manage)
+router.use('/promotions', promoRoutes.admin);
 
 module.exports = router;

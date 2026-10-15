@@ -127,13 +127,22 @@ class OrderScreen extends ConsumerWidget {
                       KeyValueRow('Items', formatKes(o.itemsSubtotalCents)),
                       KeyValueRow('Delivery', formatKes(o.deliveryFeeCents)),
                       if (o.serviceFeeCents > 0) KeyValueRow('Service fee', formatKes(o.serviceFeeCents)),
-                      if (o.discountCents > 0) KeyValueRow('Discount', '−${formatKes(o.discountCents)}'),
+                      if (o.discountCents > 0)
+                        KeyValueRow(o.promoCode == null ? 'Discount' : 'Promo ${o.promoCode}', '−${formatKes(o.discountCents)}'),
                       const Divider(),
                       KeyValueRow('Total', formatKes(o.totalCents), bold: true),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: StatusChip(o.paymentStatus, label: '${o.paidWith ?? 'Payment'}: ${humanize(o.paymentStatus)}'),
                       ),
+                      if (o.scheduledFor != null)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: StatusChip('SCHEDULED', label: 'Delivery ${formatSlot(o.scheduledFor!)}'),
+                          ),
+                        ),
                     ],
                   ),
                 ),

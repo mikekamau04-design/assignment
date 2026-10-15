@@ -44,6 +44,7 @@ INSERT INTO permissions (code, area, description) VALUES
   ('ads.manage',                  'Advertisements',  'Create, edit, schedule and target advertisements'),
   ('reviews.moderate',            'Reviews',         'Hide or restore reviews'),
   ('support.manage',              'Support',         'Read and answer support conversations'),
+  ('promotions.manage',           'Marketing',       'Create and stop AfriCart promo codes; see every shop''s codes'),
   -- Governance
   ('audit.view',                  'Audit',           'View the admin audit log'),
   ('security.view',               'Security',        'View the Security Center'),
@@ -87,7 +88,7 @@ JOIN permissions p ON p.code = ANY (ARRAY[
   'products.view', 'products.moderate', 'categories.manage',
   'orders.view', 'orders.manage', 'orders.monitor', 'deliveries.reassign', 'disputes.manage',
   'transactions.view', 'refunds.issue', 'withdrawals.approve', 'reports.export',
-  'ads.manage', 'reviews.moderate', 'support.manage', 'audit.view',
+  'ads.manage', 'reviews.moderate', 'support.manage', 'promotions.manage', 'audit.view',
   'security.view', 'security.manage', 'security.block_ip', 'settings.view'])
 WHERE r.code = 'ADMIN'
   AND NOT EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = r.id)

@@ -10,6 +10,7 @@ import { LoginPage } from './pages/LoginPage';
 const AdvertisementDetailPage = lazy(() => import('./pages/AdvertisementsPage').then((m) => ({ default: m.AdvertisementDetailPage })));
 const AdvertisementFormPage = lazy(() => import('./pages/AdvertisementsPage').then((m) => ({ default: m.AdvertisementFormPage })));
 const AdvertisementsPage = lazy(() => import('./pages/AdvertisementsPage').then((m) => ({ default: m.AdvertisementsPage })));
+const PromotionsPage = lazy(() => import('./pages/PromotionsPage').then((m) => ({ default: m.PromotionsPage })));
 const SupportPage = lazy(() => import('./pages/SupportPage').then((m) => ({ default: m.SupportPage })));
 const FinancialManagementPage = lazy(() => import('./pages/superadmin/finance/FinancialManagementPage').then((m) => ({ default: m.FinancialManagementPage })));
 const RankingsPage = lazy(() => import('./pages/superadmin/RankingsPage').then((m) => ({ default: m.RankingsPage })));
@@ -83,7 +84,7 @@ export default function App() {
           <Route path="vendors/relocations" element={g('vendors.edit', <RelocationsPage />)} />
           <Route path="vendors/:id" element={g('vendors.approve', <VendorDetailPage />)} />
           <Route path="riders" element={g('riders.view', <RidersPage />)} />
-        <Route path="map" element={g('vendors.view', <LiveMapPage />)} />
+          <Route path="map" element={g('vendors.view', <LiveMapPage />)} />
           <Route path="riders/:id" element={g('riders.approve', <RiderDetailPage />)} />
           <Route path="products" element={g('products.view', <ProductsPage />)} />
           <Route path="categories" element={g('categories.manage', <CategoriesPage />)} />
@@ -95,6 +96,7 @@ export default function App() {
           <Route path="support" element={g('support.manage', <SupportPage />)} />
           <Route path="support/:id" element={g('support.manage', <SupportPage />)} />
           <Route path="advertisements" element={g('ads.manage', <AdvertisementsPage />)} />
+          <Route path="promotions" element={g('promotions.manage', <PromotionsPage />)} />
           <Route path="advertisements/new" element={g('ads.manage', <AdvertisementFormPage />)} />
           <Route path="advertisements/:id" element={g('ads.manage', <AdvertisementDetailPage />)} />
           <Route path="advertisements/:id/edit" element={g('ads.manage', <AdvertisementFormPage />)} />

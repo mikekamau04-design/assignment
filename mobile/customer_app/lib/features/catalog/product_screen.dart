@@ -20,14 +20,27 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
   int _qty = 1;
   bool _busy = false;
 
+  /// The chosen option (size, weight, colour...); products with options need one.
+  String? _optionId;
+
+  ProductOption? _option(Product p) => p.options.where((o) => o.id == _optionId).firstOrNull;
+
+  /// Price, stock and "can add" for the current choice.
+  ({int priceCents, int available, bool inStock}) _choice(Product p) {
+    final o = _option(p);
+    if (o != null) return (priceCents: o.priceCents, available: o.availableQuantity, inStock: o.inStock);
+    return (priceCents: p.priceCents, available: p.availableQuantity, inStock: p.inStock && !p.hasOptions);
+  }
+
   Future<void> _add(Product p) async {
+    final o = _option(p);
     setState(() => _busy = true);
     try {
-      await ref.read(cartProvider.notifier).add(p.id, quantity: _qty);
+      await ref.read(cartProvider.notifier).add(p.id, quantity: _qty, optionId: o?.id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('$_qty × ${p.name} added to cart'),
+          content: Text('$_qty × ${p.name}${o == null ? '' : ' (${o.label})'} added to cart'),
           action: SnackBarAction(label: 'View cart', onPressed: () => context.push('/cart')),
         ),
       );
@@ -65,16 +78,40 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                   Text(p.name, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
                   Gap.s,
                   Text(
-                    formatKes(p.priceCents),
+                    _option(p) == null ? p.priceText : formatKes(_option(p)!.priceCents),
                     style: t.titleLarge?.copyWith(color: AfriCartColors.brand, fontWeight: FontWeight.w800),
                   ),
                   Gap.s,
+                  if (p.hasOptions) ...[
+                    Text(p.optionName == null ? 'Choose one' : 'Choose ${p.optionName!.toLowerCase()}', style: t.titleSmall),
+                    Gap.s,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final o in p.options)
+                          ChoiceChip(
+                            label: Text(o.inStock ? '${o.label} · ${formatKes(o.priceCents)}' : '${o.label} · sold out'),
+                            selected: o.id == _optionId,
+                            onSelected: o.inStock
+                                ? (_) => setState(() {
+                                    _optionId = o.id;
+                                    _qty = _qty.clamp(1, o.availableQuantity.clamp(1, 99));
+                                  })
+                                : null,
+                          ),
+                      ],
+                    ),
+                    Gap.m,
+                  ],
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      if (p.inStock)
-                        StatusChip('ACTIVE', label: p.availableQuantity <= 5 ? 'Only ${p.availableQuantity} left' : 'In stock')
+                      if (p.hasOptions && _option(p) == null)
+                        StatusChip(p.inStock ? 'PENDING' : 'CANCELLED', label: p.inStock ? 'Choose an option' : 'Out of stock')
+                      else if (_choice(p).inStock)
+                        StatusChip('ACTIVE', label: _choice(p).available <= 5 ? 'Only ${_choice(p).available} left' : 'In stock')
                       else
                         const StatusChip('CANCELLED', label: 'Out of stock'),
                       if (p.category != null)
@@ -92,7 +129,8 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
               subtitle: Row(
                 children: [
                   RatingBadge(p.shop.rating),
-                  if (p.shop.distanceKm != null) Text('  ·  ${formatDistance(p.shop.distanceKm!)} away'),
+                  if (p.shop.distanceKm != null)
+                    Flexible(child: Text('  ·  ${formatDistance(p.shop.distanceKm!)} away', overflow: TextOverflow.ellipsis)),
                 ],
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
@@ -110,16 +148,18 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                   children: [
                     QuantityStepper(
                       value: _qty,
-                      max: product.value!.availableQuantity.clamp(1, 99),
+                      max: _choice(product.value!).available.clamp(1, 99),
                       onChanged: (v) => setState(() => _qty = v),
                     ),
                     Gap.m,
                     Expanded(
                       child: PrimaryButton(
-                        label: 'Add · ${formatKes(product.value!.priceCents * _qty)}',
+                        label: _choice(product.value!).inStock
+                            ? 'Add · ${formatKes(_choice(product.value!).priceCents * _qty)}'
+                            : 'Choose ${product.value!.optionName?.toLowerCase() ?? 'an option'}',
                         icon: Icons.add_shopping_cart_rounded,
                         busy: _busy,
-                        onPressed: () => _add(product.value!),
+                        onPressed: _choice(product.value!).inStock ? () => _add(product.value!) : null,
                       ),
                     ),
                   ],

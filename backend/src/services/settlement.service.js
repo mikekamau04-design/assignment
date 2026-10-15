@@ -57,7 +57,8 @@ async function settleOrder(c, orderId) {
   if (!o || o.settled_at || o.status !== 'DELIVERED') return false;
 
   const { rows: parts } = await c.query(
-    `SELECT ov.id, ov.subtotal_cents, ov.commission_bps, ov.commission_cents, ov.vendor_payout_cents, s.vendor_id
+    `SELECT ov.id, ov.subtotal_cents, ov.commission_bps, ov.commission_cents, ov.vendor_payout_cents, s.vendor_id,
+            ov.shop_discount_cents, ov.platform_discount_cents
        FROM order_vendors ov JOIN shops s ON s.id = ov.shop_id
       WHERE ov.order_id = $1 AND ov.status = 'PICKED_UP'`,
     [orderId],
@@ -67,9 +68,16 @@ async function settleOrder(c, orderId) {
     await ledger.systemWallet(c, 'PLATFORM_REVENUE'),
   ];
   const platformDeliveryShare = o.delivery_fee_cents - o.rider_earning_cents;
-  const total = parts.reduce((n, p) => n + p.subtotal_cents, 0) + o.delivery_fee_cents + o.service_fee_cents;
+  // What the customer paid for the delivered parts (after promo codes), plus the fees.
+  const paid = (p) => p.subtotal_cents - p.shop_discount_cents - p.platform_discount_cents;
+  const total = parts.reduce((n, p) => n + paid(p), 0) + o.delivery_fee_cents + o.service_fee_cents;
+  const africartPromo = parts.reduce((n, p) => n + p.platform_discount_cents, 0);
 
   const lines = [debit(escrow, total, 'VENDOR_EARNING', { description: `Settlement of order ${o.order_number}` })];
+  // AfriCart's promo codes: its revenue covers the discount, so vendors are paid as without the code.
+  if (africartPromo > 0) {
+    lines.push(debit(revenue, africartPromo, 'PROMO_DISCOUNT', { description: 'AfriCart promo code' }));
+  }
   for (const p of parts) {
     lines.push(
       credit(await ledger.ownerWallet(c, 'VENDOR', p.vendor_id), p.vendor_payout_cents, 'VENDOR_EARNING', {
@@ -91,7 +99,16 @@ async function settleOrder(c, orderId) {
       `INSERT INTO commissions (order_id, order_vendor_id, kind, base_cents, rate_bps, amount_cents, settings_history_id,
                                pricing_version)
        VALUES ($1, $2, 'VENDOR_COMMISSION', $3, $4, $5, $6, $7)`,
-      [orderId, p.id, p.subtotal_cents, p.commission_bps, p.commission_cents, vendorRateRef, o.pricing_version],
+      // A shop's own promo code lowers the base its commission was taken on.
+      [
+        orderId,
+        p.id,
+        p.subtotal_cents - p.shop_discount_cents,
+        p.commission_bps,
+        p.commission_cents,
+        vendorRateRef,
+        o.pricing_version,
+      ],
     );
   }
   await c.query(
@@ -157,13 +174,15 @@ async function owe(c, refund, { orderId, paymentId, reference }) {
 async function createDueRefunds({ batch = 100 } = {}) {
   let created = 0;
   const { rows: parts } = await db.query(
-    `SELECT ov.id AS order_vendor_id, ov.subtotal_cents, ov.order_id, o.order_number, p.id AS payment_id, p.phone_e164,
+    `SELECT ov.id AS order_vendor_id, ov.subtotal_cents - ov.shop_discount_cents - ov.platform_discount_cents AS paid_cents,
+            ov.order_id, o.order_number, p.id AS payment_id, p.phone_e164,
             s.name::text AS shop_name
        FROM order_vendors ov
        JOIN orders o ON o.id = ov.order_id
        JOIN shops s ON s.id = ov.shop_id
        JOIN payments p ON p.order_id = o.id AND p.status IN ('SUCCESSFUL', 'PARTIALLY_REFUNDED')
       WHERE ov.status IN ('REJECTED', 'CANCELLED')
+        AND ov.subtotal_cents - ov.shop_discount_cents - ov.platform_discount_cents > 0 -- a fully discounted part cost nothing
         AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.order_vendor_id = ov.id AND r.kind = 'PART')
       LIMIT $1`,
     [batch],
@@ -174,7 +193,8 @@ async function createDueRefunds({ batch = 100 } = {}) {
         `INSERT INTO refunds (payment_id, order_vendor_id, amount_cents, reason, status, kind, phone_e164)
          VALUES ($1, $2, $3, $4, 'PENDING', 'PART', $5)
          ON CONFLICT DO NOTHING RETURNING id, amount_cents`,
-        [p.payment_id, p.order_vendor_id, p.subtotal_cents, `${p.shop_name} could not fulfil its part`, p.phone_e164],
+        // What the customer paid for this part (after any promo code).
+        [p.payment_id, p.order_vendor_id, p.paid_cents, `${p.shop_name} could not fulfil its part`, p.phone_e164],
       );
       if (!rows.length) return false;
       await owe(c, rows[0], { orderId: p.order_id, paymentId: p.payment_id, reference: `REFUND-${p.order_number}` });

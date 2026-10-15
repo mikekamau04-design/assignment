@@ -137,6 +137,30 @@ class VendorProfile {
   bool get approved => status == 'ACTIVE';
 }
 
+/// One size, weight or colour of a product, with its own price and stock.
+class VendorProductOption {
+  const VendorProductOption({
+    required this.id,
+    required this.label,
+    required this.priceCents,
+    required this.stockQuantity,
+    this.reservedQuantity = 0,
+  });
+  factory VendorProductOption.fromJson(Json j) => VendorProductOption(
+    id: '${j['id']}',
+    label: '${j['label']}',
+    priceCents: asInt(asJson(j['price'])['amountCents']),
+    stockQuantity: asInt(j['stockQuantity']),
+    reservedQuantity: asInt(j['reservedQuantity']),
+  );
+  final String id;
+  final String label;
+  final int priceCents;
+  final int stockQuantity;
+  final int reservedQuantity;
+  int get available => stockQuantity - reservedQuantity;
+}
+
 class VendorProduct {
   const VendorProduct({
     required this.id,
@@ -152,6 +176,10 @@ class VendorProduct {
     this.images = const [],
     this.sku,
     this.moderationReason,
+    this.optionName,
+    this.options = const [],
+    this.lowStockThreshold = 5,
+    this.lowStock = false,
   });
   factory VendorProduct.fromJson(Json j) => VendorProduct(
     id: '${j['id']}',
@@ -167,6 +195,10 @@ class VendorProduct {
     approved: asBool(j['approved']),
     sku: asStringOrNull(j['sku']),
     moderationReason: asStringOrNull(j['moderationReason']),
+    optionName: asStringOrNull(j['optionName']),
+    options: asJsonList(j['options']).map(VendorProductOption.fromJson).toList(),
+    lowStockThreshold: asInt(j['lowStockThreshold'], 5),
+    lowStock: asBool(j['lowStock']),
   );
   final String id;
   final String name;
@@ -181,6 +213,14 @@ class VendorProduct {
   final bool approved;
   final String? sku;
   final String? moderationReason;
+  final String? optionName;
+  final List<VendorProductOption> options;
+
+  /// Alert when stock left for sale falls to this level (0 = no alerts).
+  final int lowStockThreshold;
+
+  /// At or below that level now (the product, or one of its options).
+  final bool lowStock;
 
   String? get imageUrl => images.isEmpty ? null : images.first.url;
 }
@@ -204,6 +244,7 @@ class VendorOrderSummary {
     required this.payoutCents,
     required this.placedAt,
     this.acceptDeadlineAt,
+    this.scheduledFor,
   });
   factory VendorOrderSummary.fromJson(Json j) => VendorOrderSummary(
     orderVendorId: '${j['orderVendorId']}',
@@ -214,6 +255,7 @@ class VendorOrderSummary {
     payoutCents: asInt(j['payoutCents']),
     placedAt: asDate(j['placedAt']) ?? DateTime.now(),
     acceptDeadlineAt: asDate(j['acceptDeadlineAt']),
+    scheduledFor: asDate(j['scheduledFor']),
   );
   final String orderVendorId;
   final String orderNumber;
@@ -223,6 +265,9 @@ class VendorOrderSummary {
   final int payoutCents;
   final DateTime placedAt;
   final DateTime? acceptDeadlineAt;
+
+  /// The customer's delivery slot (scheduled orders); prepare in time for it.
+  final DateTime? scheduledFor;
 }
 
 /// One shop's part of an order. Customers' exact addresses are never shown to shops.
@@ -237,6 +282,8 @@ class VendorOrder {
     required this.commissionCents,
     required this.commissionBps,
     required this.payoutCents,
+    this.shopDiscountCents = 0,
+    this.scheduledFor,
     this.acceptDeadlineAt,
     this.customerFirstName,
     this.customerArea,
@@ -260,6 +307,8 @@ class VendorOrder {
       commissionCents: asInt(j['commissionCents']),
       commissionBps: asInt(j['commissionBps']),
       payoutCents: asInt(j['payoutCents']),
+      shopDiscountCents: asInt(j['shopDiscountCents']),
+      scheduledFor: asDate(j['scheduledFor']),
       rejectionReason: asStringOrNull(j['rejectionReason']),
       rider: RiderInfo.fromJson(j['rider']),
       pickupCode: asStringOrNull(j['pickupCode']),
@@ -277,6 +326,12 @@ class VendorOrder {
   final int commissionCents;
   final int commissionBps;
   final int payoutCents;
+
+  /// This shop's own promo code on the order (it comes off the payout).
+  final int shopDiscountCents;
+
+  /// The customer's delivery slot (scheduled orders).
+  final DateTime? scheduledFor;
   final String? rejectionReason;
   final RiderInfo? rider;
   final String? pickupCode;

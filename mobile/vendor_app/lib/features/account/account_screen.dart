@@ -42,6 +42,13 @@ class AccountScreen extends ConsumerWidget {
               ),
             ),
           const Divider(height: 32),
+          ListTile(
+            leading: const Icon(Icons.local_offer_outlined),
+            title: const Text('Promo codes'),
+            subtitle: const Text('Discounts for your customers'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/promo-codes'),
+          ),
           if (!user.emailVerified)
             ListTile(
               leading: const Icon(Icons.mark_email_unread_outlined),

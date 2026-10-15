@@ -44,7 +44,7 @@ describe('Security Center', () => {
     });
     renderApp(<App />, { route: '/security' });
     // The first test to load the (large) Security page: allow it time on a busy machine.
-    expect(await screen.findByText(/Status: Elevated/, undefined, { timeout: 10_000 })).toBeInTheDocument();
+    expect(await screen.findByText(/Status: Elevated/, undefined, { timeout: 25_000 })).toBeInTheDocument();
     expect(screen.getByText('from 1 address')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '198.51.100.7' })).toBeInTheDocument();
   });

@@ -15,6 +15,7 @@
  */
 
 const db = require('../config/database');
+const stock = require('./stock.service');
 const products = require('../models/product.model');
 const vendorService = require('./vendor.service');
 const settings = require('./settings.service');
@@ -40,7 +41,14 @@ function stockStatus(stock) {
   return stock > 0 ? 'ACTIVE' : 'OUT_OF_STOCK';
 }
 
-async function list(userId, { status, q, page, limit }) {
+/** At or below its low-stock level: the product, or any of its options. */
+const LOW_STOCK_SQL = `p.low_stock_threshold > 0 AND (
+    (NOT EXISTS (SELECT 1 FROM product_options o WHERE o.product_id = p.id AND o.deleted_at IS NULL)
+       AND p.stock_qty - p.reserved_qty <= p.low_stock_threshold)
+    OR EXISTS (SELECT 1 FROM product_options o WHERE o.product_id = p.id AND o.deleted_at IS NULL
+                 AND o.stock_qty - o.reserved_qty <= p.low_stock_threshold))`;
+
+async function list(userId, { status, q, lowStock, page, limit }) {
   const v = await vendorService.load(db, userId);
   const like = q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null;
   const { rows } = await db.query(
@@ -48,8 +56,9 @@ async function list(userId, { status, q, page, limit }) {
       WHERE p.shop_id = $1 AND p.deleted_at IS NULL
         AND ($2::product_status IS NULL OR p.status = $2)
         AND ($3::text IS NULL OR p.name ILIKE $3 OR p.sku ILIKE $3)
+        AND (NOT $6::boolean OR (p.status <> 'INACTIVE' AND ${LOW_STOCK_SQL}))
       ORDER BY p.updated_at DESC LIMIT $4 OFFSET $5`,
-    [v.shop_id, status ?? null, like, limit, (page - 1) * limit],
+    [v.shop_id, status ?? null, like, limit, (page - 1) * limit, lowStock === 'true'],
   );
   return {
     items: rows.map((r) => products.toApi(r, { forVendor: true })),
@@ -73,9 +82,9 @@ async function create(userId, input) {
     const status = (await requiresApproval(c)) ? 'PENDING_APPROVAL' : stockStatus(input.stockQuantity);
     const { rows } = await c.query(
       `INSERT INTO products (shop_id, category_id, subcategory_id, name, description, unit_price_cents, stock_qty, sku,
-                             status, approved_at)
+                             status, approved_at, low_stock_threshold)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::product_status,
-               CASE WHEN $9::text = 'PENDING_APPROVAL' THEN NULL ELSE now() END)
+               CASE WHEN $9::text = 'PENDING_APPROVAL' THEN NULL ELSE now() END, coalesce($10, 5))
        RETURNING id`,
       [
         v.shop_id,
@@ -87,6 +96,7 @@ async function create(userId, input) {
         input.stockQuantity,
         input.sku ?? null,
         status,
+        input.lowStockThreshold ?? null,
       ],
     );
     return rows[0].id;
@@ -99,6 +109,10 @@ async function update(userId, productId, patch) {
     const v = await shopFor(c, userId);
     const p = await products.findOwned(c, v.shop_id, productId, { forUpdate: true });
     if (!p) throw new AppError('NOT_FOUND', 'Product not found.');
+    // A product with options takes its price and stock from them (see setOptions).
+    if ((p.options || []).length && (patch.priceCents !== undefined || patch.stockQuantity !== undefined)) {
+      throw new AppError('USE_OPTIONS');
+    }
 
     const next = {
       name: patch.name ?? p.name,
@@ -154,7 +168,8 @@ async function update(userId, productId, patch) {
       `UPDATE products SET name = $2, description = $3, category_id = $4, subcategory_id = $5, unit_price_cents = $6,
               stock_qty = $7, sku = $8, status = $9::text::product_status,
               approved_at = CASE WHEN $10 THEN approved_at ELSE NULL END,
-              moderation_reason = CASE WHEN $9::text = 'PENDING_APPROVAL' THEN NULL ELSE moderation_reason END
+              moderation_reason = CASE WHEN $9::text = 'PENDING_APPROVAL' THEN NULL ELSE moderation_reason END,
+              low_stock_threshold = coalesce($11, low_stock_threshold)
         WHERE id = $1`,
       [
         p.id,
@@ -167,8 +182,72 @@ async function update(userId, productId, patch) {
         next.sku,
         status,
         approved,
+        patch.lowStockThreshold ?? null,
       ],
     );
+    await stock.rearmAlerts(c, p.id);
+  });
+  return get(userId, productId);
+}
+
+/**
+ * Replaces the product's options (UPDATE-6). Options keep their id when edited, so carts
+ * and past orders stay linked; removed ones are hidden, never deleted. An option still
+ * held for an unpaid order cannot be removed or set below what is held.
+ */
+async function setOptions(userId, productId, { optionName, options, priceCents, stockQuantity }) {
+  await db.withTransaction(async (c) => {
+    const v = await shopFor(c, userId);
+    const p = await products.findOwned(c, v.shop_id, productId, { forUpdate: true });
+    if (!p) throw new AppError('NOT_FOUND', 'Product not found.');
+    const current = new Map((p.options || []).map((o) => [o.id, o]));
+    const keep = new Set(options.filter((o) => o.id).map((o) => o.id));
+    for (const id of keep) if (!current.has(id)) throw new AppError('NOT_FOUND', 'One of the options was not found.');
+
+    for (const [id, o] of current) {
+      if (keep.has(id)) continue;
+      if (o.reserved > 0) {
+        throw new AppError(
+          'INVALID_STATE',
+          `"${o.label}" is in unpaid orders and cannot be removed yet. Try again shortly.`,
+        );
+      }
+      await c.query('UPDATE product_options SET deleted_at = now() WHERE id = $1', [id]);
+      await c.query('DELETE FROM cart_items WHERE option_id = $1', [id]);
+    }
+    for (const [i, o] of options.entries()) {
+      if (o.id) {
+        const was = current.get(o.id);
+        if (o.stockQuantity < was.reserved) {
+          throw new AppError('STOCK_BELOW_RESERVED', `${was.reserved} of "${was.label}" are held for unpaid orders.`);
+        }
+        await c.query(
+          `UPDATE product_options SET label = $2, unit_price_cents = $3, stock_qty = $4, sku = $5, sort_order = $6
+            WHERE id = $1`,
+          [o.id, o.label, o.priceCents, o.stockQuantity, o.sku ?? null, i],
+        );
+      } else {
+        await c.query(
+          `INSERT INTO product_options (product_id, label, unit_price_cents, stock_qty, sku, sort_order)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [p.id, o.label, o.priceCents, o.stockQuantity, o.sku ?? null, i],
+        );
+      }
+    }
+
+    if (options.length) {
+      // Lines in carts for the product without an option can no longer be bought as they are.
+      await c.query('DELETE FROM cart_items WHERE product_id = $1 AND option_id IS NULL', [p.id]);
+      await c.query('UPDATE products SET option_name = $2 WHERE id = $1', [p.id, optionName]);
+    } else {
+      if (stockQuantity < p.reserved_qty) throw new AppError('STOCK_BELOW_RESERVED');
+      await c.query(
+        'UPDATE products SET option_name = NULL, unit_price_cents = $2, stock_qty = $3, reserved_qty = 0 WHERE id = $1',
+        [p.id, priceCents, stockQuantity],
+      );
+    }
+    await stock.syncStatus(c, p.id);
+    await stock.rearmAlerts(c, p.id);
   });
   return get(userId, productId);
 }
@@ -269,4 +348,4 @@ async function reorderImages(userId, productId, imageIds) {
   return get(userId, productId);
 }
 
-module.exports = { list, get, create, update, remove, addImages, removeImage, reorderImages };
+module.exports = { list, get, create, update, setOptions, remove, addImages, removeImage, reorderImages };

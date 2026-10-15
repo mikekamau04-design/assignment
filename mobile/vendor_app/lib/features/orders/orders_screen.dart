@@ -91,6 +91,7 @@ class OrderTile extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 StatusChip(order.status, label: vendorOrderStatusText[order.status]),
+                if (order.scheduledFor != null) StatusChip('SCHEDULED', label: 'Deliver ${formatSlot(order.scheduledFor!)}'),
                 if (order.status == 'PENDING' && order.acceptDeadlineAt != null) Countdown(until: order.acceptDeadlineAt!),
               ],
             ),

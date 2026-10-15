@@ -19,6 +19,7 @@ const { idempotent } = require('../middleware/idempotency');
 const customer = Router();
 customer.use(authenticate, requireApp('CUSTOMER'));
 customer.post('/quote', validate({ body: v.quote }), oc.quote);
+customer.get('/delivery-slots', validate({ query: v.deliverySlots }), oc.deliverySlots);
 customer.post(
   '/checkout',
   requireVerifiedEmail,
