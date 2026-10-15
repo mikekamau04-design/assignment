@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/catalog.dart';
 import 'product_grid.dart';
+import '../account/favourites_screen.dart';
 
 const _days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -52,6 +53,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                       backgroundColor: brand,
                       foregroundColor: fg,
                       title: Text(s.name, style: TextStyle(color: fg)),
+                      actions: [FavouriteButton(shopId: s.id, color: fg)],
                       flexibleSpace: FlexibleSpaceBar(
                         background: Stack(
                           fit: StackFit.expand,

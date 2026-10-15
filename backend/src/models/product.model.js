@@ -21,7 +21,7 @@ const PRODUCT_SELECT = `
   p.id, p.shop_id, p.name, p.description, p.unit_price_cents, p.stock_qty, p.reserved_qty, p.sku, p.status,
   p.moderation_reason, p.approved_at, p.created_at, p.updated_at, p.deleted_at,
   p.category_id, cat.name::text AS category_name, p.subcategory_id, sub.name::text AS subcategory_name,
-  p.option_name, p.low_stock_threshold,
+  p.option_name, p.low_stock_threshold, p.rating_avg, p.rating_count,
   ${IMAGES_JSON},
   ${OPTIONS_JSON}`;
 
@@ -45,6 +45,8 @@ function toApi(r, { forVendor = false } = {}) {
     availableQuantity: available,
     status: r.status,
     // With options, `price` is the lowest option price ("from KES ...") and each option has its own.
+    // Verified buyers' stars (UPDATE-10).
+    rating: { average: Number(r.rating_avg ?? 0), count: r.rating_count ?? 0 },
     optionName: r.option_name ?? null,
     options: (r.options || []).map((o) => {
       const left = Math.max(0, o.stock - o.reserved);

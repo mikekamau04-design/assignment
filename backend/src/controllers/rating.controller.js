@@ -24,6 +24,11 @@ async function shopReviews(req, res) {
   return sendSuccess(res, { summary, items }, { meta });
 }
 
+async function productReviews(req, res) {
+  const { items, meta, summary } = await ratings.productReviews(req.valid.params.id, req.valid.query);
+  return sendSuccess(res, { summary, items }, { meta });
+}
+
 // ---- Vendor and rider apps ------------------------------------------------------------
 const received = (fn) => async (req, res) => {
   const { items, meta, summary } = await fn(req.auth.userId, req.valid.query);
@@ -50,6 +55,7 @@ module.exports = {
   forOrder,
   submit,
   shopReviews,
+  productReviews,
   vendorReviews: received(ratings.forVendor),
   riderRatings: received(ratings.forRider),
   flag,

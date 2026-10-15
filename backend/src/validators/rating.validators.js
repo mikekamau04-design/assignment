@@ -17,6 +17,12 @@ module.exports = {
       .max(10)
       .default([])
       .refine((a) => new Set(a.map((s) => s.shopId)).size === a.length, 'Each shop can be rated once'),
+    // Products received in the order (UPDATE-10).
+    products: z
+      .array(z.strictObject({ productId: f.uuid, stars, review }))
+      .max(50)
+      .default([])
+      .refine((a) => new Set(a.map((p) => p.productId)).size === a.length, 'Each product can be reviewed once'),
     rider: z.strictObject({ stars, review }).optional(),
   }),
   shopParams: z.object({
@@ -27,12 +33,13 @@ module.exports = {
   }),
   list: z.object({ stars: z.coerce.number().int().min(1).max(5).optional(), page, limit }),
   reviewParams: z.object({ id: f.uuid }),
+  productParams: z.object({ id: f.uuid }),
   flag: z.strictObject({ reason }),
 
   // Admin
   adminList: z.object({
     status: z.enum(['VISIBLE', 'HIDDEN', 'FLAGGED']).optional(),
-    target: z.enum(['SHOP', 'RIDER']).optional(),
+    target: z.enum(['SHOP', 'RIDER', 'PRODUCT']).optional(),
     stars: z.coerce.number().int().min(1).max(5).optional(),
     shopId: f.uuid.optional(),
     riderId: f.uuid.optional(),

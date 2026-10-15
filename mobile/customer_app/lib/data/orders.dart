@@ -130,12 +130,26 @@ class OrdersRepository {
 
   Future<RatingForm> ratingForm(String orderId) async => RatingForm.fromJson((await _api.get('/orders/$orderId/ratings')).data);
 
-  Future<String?> rate(String orderId, {required Map<String, (int, String?)> shops, (int, String?)? rider}) async {
+  Future<String?> rate(
+    String orderId, {
+    required Map<String, (int, String?)> shops,
+    Map<String, (int, String?)> products = const {},
+    (int, String?)? rider,
+  }) async {
     final res = await _api.post('/orders/$orderId/ratings', {
       'shops': [
         for (final e in shops.entries)
           {'shopId': e.key, 'stars': e.value.$1, if (e.value.$2 != null && e.value.$2!.trim().isNotEmpty) 'review': e.value.$2!.trim()},
       ],
+      if (products.isNotEmpty)
+        'products': [
+          for (final e in products.entries)
+            {
+              'productId': e.key,
+              'stars': e.value.$1,
+              if (e.value.$2 != null && e.value.$2!.trim().isNotEmpty) 'review': e.value.$2!.trim(),
+            },
+        ],
       if (rider != null) 'rider': {'stars': rider.$1, if (rider.$2 != null && rider.$2!.trim().isNotEmpty) 'review': rider.$2!.trim()},
     });
     return res.message;
@@ -143,3 +157,9 @@ class OrdersRepository {
 }
 
 final ordersRepositoryProvider = Provider<OrdersRepository>(OrdersRepository.new);
+
+/// A product's verified reviews (UPDATE-10): the first few, for the product page.
+final productReviewsProvider = FutureProvider.autoDispose.family<ReviewPage, String>((ref, productId) async {
+  final res = await ref.watch(apiClientProvider).get('/products/$productId/reviews', query: {'limit': 5});
+  return ReviewPage.fromJson(res.data);
+});

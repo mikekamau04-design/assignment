@@ -79,6 +79,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/delivery', builder: (_, _) => const DeliveryScreen()),
+      GoRoute(
+        path: '/delivery/chat/:id',
+        builder: (_, s) => DeliveryChatScreen(basePath: '/deliveries/${s.pathParameters['id']}', title: 'Chat with the customer'),
+      ),
       GoRoute(path: '/vehicle', builder: (_, _) => const VehicleScreen()),
       GoRoute(path: '/documents', builder: (_, _) => const DocumentsScreen()),
       GoRoute(
@@ -94,11 +98,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             'EARNINGS_CREDITED' || 'WITHDRAWAL_PAID' => Icons.payments_outlined,
             'NEW_RATING' => Icons.star_outline_rounded,
             'SUPPORT_REPLY' => Icons.support_agent_rounded,
+            'DELIVERY_MESSAGE' => Icons.chat_bubble_outline_rounded,
             _ => Icons.notifications_none_rounded,
           },
           onOpen: (c, n) {
             if (n.data['conversationId'] != null) {
               c.push('/support/${n.data['conversationId']}');
+            } else if (n.type == 'DELIVERY_MESSAGE' && n.data['deliveryId'] != null) {
+              c.push('/delivery/chat/${n.data['deliveryId']}');
             } else if (n.type == 'DELIVERY_OFFER') {
               c.go('/home');
             } else if (n.data['deliveryId'] != null) {
@@ -127,7 +134,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       unawaited(router.push('/support/$conversation'));
       return;
     }
-    if (m.type == 'DELIVERY_OFFER') {
+    if (m.type == 'DELIVERY_MESSAGE' && m.data['deliveryId'] != null) {
+      router.go('/home');
+      unawaited(router.push('/delivery/chat/${m.data['deliveryId']}'));
+    } else if (m.type == 'DELIVERY_OFFER') {
       router.go('/home');
     } else if (m.data['deliveryId'] != null) {
       router.go('/home');

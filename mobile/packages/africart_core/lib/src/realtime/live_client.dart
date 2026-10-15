@@ -40,6 +40,14 @@ class SupportEvent {
   final String? status;
 }
 
+/// A new message in a delivery chat (`delivery:message`, UPDATE-11).
+class DeliveryMessageEvent {
+  const DeliveryMessageEvent({required this.orderId, required this.deliveryId});
+  factory DeliveryMessageEvent.fromJson(Json j) => DeliveryMessageEvent(orderId: '${j['orderId']}', deliveryId: '${j['deliveryId']}');
+  final String orderId;
+  final String deliveryId;
+}
+
 /// The live connection (Socket.IO, WebSocket only). The server decides who may
 /// watch which order; the app only asks. Events arrive only for orders on screen,
 /// which keeps battery and data use low (spec Section 36).
@@ -52,6 +60,7 @@ class LiveClient {
   final _orderStatus = StreamController<OrderStatusEvent>.broadcast();
   final _riderLocation = StreamController<RiderLocationEvent>.broadcast();
   final _support = StreamController<SupportEvent>.broadcast();
+  final _deliveryMessages = StreamController<DeliveryMessageEvent>.broadcast();
   final _connected = StreamController<bool>.broadcast();
   final Set<String> _watching = {};
   int _authRetries = 0;
@@ -60,6 +69,7 @@ class LiveClient {
   Stream<OrderStatusEvent> get orderStatus => _orderStatus.stream;
   Stream<RiderLocationEvent> get riderLocation => _riderLocation.stream;
   Stream<SupportEvent> get support => _support.stream;
+  Stream<DeliveryMessageEvent> get deliveryMessages => _deliveryMessages.stream;
   Stream<bool> get connectionChanges => _connected.stream;
   bool get isConnected => _socket?.connected ?? false;
 
@@ -100,6 +110,7 @@ class LiveClient {
     s.on('rider:location', (d) => _riderLocation.add(RiderLocationEvent.fromJson(asJson(d))));
     s.on('support:message', (d) => _support.add(SupportEvent.fromJson(asJson(d))));
     s.on('support:status', (d) => _support.add(SupportEvent.fromJson(asJson(d))));
+    s.on('delivery:message', (d) => _deliveryMessages.add(DeliveryMessageEvent.fromJson(asJson(d))));
     s.on('session:ended', (_) => s.disconnect());
     _socket = s..connect();
   }

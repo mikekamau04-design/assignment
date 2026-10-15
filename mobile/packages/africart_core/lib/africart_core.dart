@@ -27,6 +27,7 @@ export 'src/screens/login_screen.dart';
 export 'src/screens/reviews_screen.dart';
 export 'src/screens/verify_email_screen.dart';
 export 'src/support/support.dart';
+export 'src/contact/delivery_chat.dart';
 export 'src/theme/africart_theme.dart';
 export 'src/theme/shop_theme.dart';
 export 'src/validation.dart';

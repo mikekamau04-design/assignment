@@ -203,12 +203,14 @@ describe('the delivery: one rider, every shop, then the customer', () => {
     });
     expect((await orderStatus(o)).status).toBe('ALL_ITEMS_COLLECTED');
 
-    // Everything collected: now the rider gets the address and phone.
+    // Everything collected: now the rider gets the address, but never the phone (calls are masked, UPDATE-11).
     cur = (await call(rider.token, 'get', '/deliveries/current')).body.data;
-    expect(cur.stops.find((s) => s.type === 'DROPOFF')).toMatchObject({
+    const dropoff = cur.stops.find((s) => s.type === 'DROPOFF');
+    expect(dropoff).toMatchObject({
       address: expect.stringContaining('Kenyatta Avenue'),
-      customer: { firstName: 'Test', phone: o.customer.phone },
+      customer: { firstName: 'Test' },
     });
+    expect(dropoff.customer).not.toHaveProperty('phone');
 
     await call(rider.token, 'post', `/deliveries/${o.deliveryId}/depart`, {});
     const badPin = await call(rider.token, 'post', `/deliveries/${o.deliveryId}/complete`, {

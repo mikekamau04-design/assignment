@@ -134,6 +134,15 @@ const schema = z.object({
   CUSTOMER_APP_URL: z.string().default(''),
 
   SMS_PROVIDER: z.enum(['log', 'africastalking', 'memory']).default('log'),
+
+  // --- Masked calls between rider and customer (UPDATE-11) ---
+  // none = calls off (chat only); simulated = development and tests; africastalking = real calls
+  // through an Africa's Talking virtual number (uses AT_USERNAME / AT_API_KEY).
+  VOICE_PROVIDER: z.enum(['none', 'simulated', 'africastalking']).default('simulated'),
+  // The virtual number calls come from, e.g. +254711082000 (from the Africa's Talking Voice dashboard).
+  AT_VOICE_NUMBER: z.string().optional(),
+  // Secret path segment in the voice callback URL (set the same URL in the Voice dashboard).
+  VOICE_CALLBACK_TOKEN: z.string().min(32, 'VOICE_CALLBACK_TOKEN must be at least 32 characters').optional(),
   AT_USERNAME: z.string().optional(),
   AT_API_KEY: z.string().optional(),
   AT_SENDER_ID: z.string().optional(),
@@ -161,6 +170,9 @@ if (env.NODE_ENV === 'production') {
   }
   if (env.PAYMENT_PROVIDER !== 'mpesa' || env.MPESA_ENV !== 'production') {
     throw new Error('Production must use PAYMENT_PROVIDER=mpesa with MPESA_ENV=production');
+  }
+  if (env.VOICE_PROVIDER === 'simulated') {
+    throw new Error('Production must use VOICE_PROVIDER=africastalking (or none for chat only), not simulated');
   }
   if (env.CARD_PROVIDER === 'simulated') {
     throw new Error('Production must use CARD_PROVIDER=flutterwave (or none to switch cards off), not simulated');
@@ -218,6 +230,13 @@ if (env.CARD_PROVIDER === 'flutterwave') {
     throw new Error(
       'PUBLIC_API_BASE_URL must be a public https:// address for the card payment return page and webhook',
     );
+  }
+}
+if (env.VOICE_PROVIDER === 'africastalking') {
+  const missing = ['AT_USERNAME', 'AT_API_KEY', 'AT_VOICE_NUMBER', 'VOICE_CALLBACK_TOKEN'].filter((k) => !env[k]);
+  if (missing.length) throw new Error(`VOICE_PROVIDER=africastalking needs: ${missing.join(', ')}`);
+  if (!/^https:\/\//.test(env.PUBLIC_API_BASE_URL)) {
+    throw new Error('PUBLIC_API_BASE_URL must be a public https:// address for the voice callback');
   }
 }
 if (env.JWT_ACCESS_SECRET === env.OTP_HMAC_SECRET) {
@@ -329,6 +348,14 @@ const config = Object.freeze({
       b2cInitiatorName: env.MPESA_B2C_INITIATOR_NAME,
       b2cSecurityCredential: env.MPESA_B2C_SECURITY_CREDENTIAL,
     }),
+  }),
+  voice: Object.freeze({
+    provider: env.VOICE_PROVIDER,
+    enabled: env.VOICE_PROVIDER !== 'none',
+    username: env.AT_USERNAME,
+    apiKey: env.AT_API_KEY,
+    virtualNumber: env.AT_VOICE_NUMBER,
+    callbackToken: env.VOICE_CALLBACK_TOKEN,
   }),
   sms: Object.freeze({
     provider: env.SMS_PROVIDER,

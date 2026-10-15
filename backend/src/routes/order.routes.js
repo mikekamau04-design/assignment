@@ -16,6 +16,7 @@ const { requireApp, requireVerifiedEmail, requireNotSuspended } = require('../mi
 const { vendorBranch } = require('../middleware/branch');
 const { idempotent } = require('../middleware/idempotency');
 
+const favouriteRoutes = require('./favourites.routes');
 const customer = Router();
 customer.use(authenticate, requireApp('CUSTOMER'));
 customer.post('/quote', validate({ body: v.quote }), oc.quote);
@@ -31,6 +32,12 @@ customer.post(
 customer.get('/', validate({ query: v.customerList }), oc.list);
 customer.get('/:id', validate({ params: v.orderParams }), oc.get);
 customer.post('/:id/cancel', validate({ params: v.orderParams, body: v.customerCancel }), oc.cancel);
+// Order again (UPDATE-9): the past order's items back into the cart.
+customer.post(
+  '/:id/reorder',
+  validate({ params: v.orderParams, body: favouriteRoutes.reorderBody }),
+  favouriteRoutes.reorder,
+);
 
 // Mounted at /vendors, before /vendors/:slug.
 const vendor = Router();

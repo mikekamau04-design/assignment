@@ -113,6 +113,8 @@ describe('access rules across the whole API', () => {
       'POST /api/v1/payments/mpesa/b2c-result/{token}',
       'POST /api/v1/payments/mpesa/b2c-timeout/{token}',
       'POST /api/v1/payments/mpesa/callback/{token}',
+      // The voice provider (masked calls); the {token} path segment is a secret.
+      'POST /api/v1/voice/callback/{token}',
     ]);
   });
 
@@ -173,6 +175,7 @@ describe('Swagger UI (/api/docs)', () => {
       AT_USERNAME: 'africart',
       AT_API_KEY: 'key',
       CARD_PROVIDER: 'none',
+      VOICE_PROVIDER: 'none',
       LOG_LEVEL: 'silent',
     };
     const saved = process.env;

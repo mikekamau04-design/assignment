@@ -29,6 +29,7 @@ import 'features/orders/orders_screen.dart';
 import 'features/orders/rate_order_screen.dart';
 import 'features/orders/track_screen.dart';
 import 'features/shell.dart';
+import 'features/account/favourites_screen.dart';
 
 const _publicRoutes = {'/welcome', '/login', '/register', '/forgot-password'};
 
@@ -125,10 +126,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => TrackScreen(orderId: s.pathParameters['id']!),
       ),
       GoRoute(
+        path: '/order/:id/chat',
+        builder: (_, s) => DeliveryChatScreen(basePath: '/orders/${s.pathParameters['id']}'),
+      ),
+      GoRoute(
         path: '/order/:id/rate',
         builder: (_, s) => RateOrderScreen(orderId: s.pathParameters['id']!),
       ),
       GoRoute(path: '/addresses', builder: (_, _) => const AddressesScreen()),
+      GoRoute(path: '/favourites', builder: (_, _) => const FavouritesScreen()),
       GoRoute(
         path: '/addresses/new',
         builder: (_, s) => AddressFormScreen(returnTo: s.uri.queryParameters['returnTo']),
@@ -157,7 +163,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     }
     final order = m.data['orderId'];
     router.go('/home');
-    if (order != null) unawaited(router.push('/order/$order'));
+    if (order != null) unawaited(router.push(m.type == 'DELIVERY_MESSAGE' ? '/order/$order/chat' : '/order/$order'));
   };
   ref.onDispose(() {
     router.dispose();

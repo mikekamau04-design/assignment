@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:africart_core/africart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/orders.dart';
 import 'order_status.dart';
+import '../../data/favourites.dart';
 
 /// One order: live status, each shop's part, totals, timeline, and what the
 /// customer can do next (pay, track the rider, cancel, rate).
@@ -87,6 +90,7 @@ class OrderScreen extends ConsumerWidget {
                           label: const Text('Rate shops and rider'),
                         ),
                       ],
+                      if (!o.awaitingPayment) ...[Gap.s, _OrderAgainButton(orderId: o.id)],
                     ],
                   ),
                 ),
@@ -214,5 +218,53 @@ class _CancelDialogState extends State<_CancelDialog> {
         child: const Text('Cancel order'),
       ),
     ],
+  );
+}
+
+/// Puts this order's items back in the cart; says which could not be added (sold out, gone...).
+class _OrderAgainButton extends ConsumerStatefulWidget {
+  const _OrderAgainButton({required this.orderId});
+  final String orderId;
+
+  @override
+  ConsumerState<_OrderAgainButton> createState() => _OrderAgainButtonState();
+}
+
+class _OrderAgainButtonState extends ConsumerState<_OrderAgainButton> {
+  bool _busy = false;
+
+  Future<void> _go() async {
+    setState(() => _busy = true);
+    try {
+      final r = await orderAgain(ref, widget.orderId);
+      if (!mounted) return;
+      setState(() => _busy = false); // done: the button stops spinning before any message
+      if (r.skipped.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (d) => AlertDialog(
+            title: Text(r.added.isEmpty ? 'Nothing could be added' : 'Some items could not be added'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final s in r.skipped) Text('• ${s.name}: ${s.reason}')],
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))],
+          ),
+        );
+      }
+      if (mounted && r.added.isNotEmpty) unawaited(context.push('/cart'));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: _busy ? null : _go,
+    icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.replay_rounded),
+    label: const Text('Order again'),
   );
 }

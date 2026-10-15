@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/cart.dart';
+import '../../data/orders.dart';
 import '../../data/catalog.dart';
+import '../account/favourites_screen.dart';
 
 class ProductScreen extends ConsumerStatefulWidget {
   const ProductScreen({super.key, required this.productId});
@@ -57,7 +59,10 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
     final t = Theme.of(context).textTheme;
     return Scaffold(
       floatingActionButton: const CartFab(),
-      appBar: AppBar(title: const Text('Product')),
+      appBar: AppBar(
+        title: const Text('Product'),
+        actions: [FavouriteButton(productId: widget.productId)],
+      ),
       body: AsyncView(
         value: product,
         onRetry: () => ref.invalidate(productProvider(widget.productId)),
@@ -119,6 +124,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                     ],
                   ),
                   if (p.description != null) ...[Gap.m, Text(p.description!, style: t.bodyLarge)],
+                  if (p.rating.count > 0) ...[Gap.m, _Reviews(productId: p.id, rating: p.rating)],
                 ],
               ),
             ),
@@ -166,6 +172,42 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// Verified buyers' stars and their latest reviews.
+class _Reviews extends ConsumerWidget {
+  const _Reviews({required this.productId, required this.rating});
+  final String productId;
+  final RatingSummary rating;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = ref.watch(productReviewsProvider(productId)).value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            RatingBadge(rating),
+            const SizedBox(width: 8),
+            Text('from ${rating.count} buyer${rating.count == 1 ? '' : 's'}', style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+        for (final r in page?.items ?? const <Review>[])
+          if (r.text != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${'★' * r.stars}${'☆' * (5 - r.stars)}  ${r.reviewer ?? ''}', style: Theme.of(context).textTheme.labelMedium),
+                  Text(r.text!),
+                ],
+              ),
+            ),
+      ],
     );
   }
 }

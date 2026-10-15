@@ -75,6 +75,7 @@ Everything needed to run AfriCart on a server is in [`deploy/`](deploy): the Doc
 | — | Product options (size, weight, colour) with their own price and stock; low-stock alerts for vendors | ✅ done ([UPDATE-6](docs/phases/UPDATE-6-PRODUCT-OPTIONS-LOW-STOCK.md)) |
 | — | Promo codes: AfriCart codes (AfriCart pays) and shop codes (the shop pays) | ✅ done ([UPDATE-7](docs/phases/UPDATE-7-PROMO-CODES.md)) |
 | — | Scheduled delivery: one-hour slots up to 7 days ahead, inside every shop's opening hours | ✅ done ([UPDATE-8](docs/phases/UPDATE-8-SCHEDULED-DELIVERY.md)) |
+| — | Favourites and order again; product reviews; rider ↔ customer chat and masked calls (no phone numbers shown) | ✅ done ([UPDATE-9–11](docs/phases/UPDATE-9-11-FAVOURITES-REVIEWS-CHAT.md)); real calls need an Africa's Talking Voice number |
 | — | Admin dashboard design "Kikoi" (own identity, Super Admin area marked) | ✅ done ([DESIGN-1](docs/phases/DESIGN-1-ADMIN-KIKOI.md)) |
 | — | Attack shield: DDoS and attack defence, live traffic, protection catalogue | ✅ done ([SECURITY-2](docs/phases/SECURITY-2-ATTACK-SHIELD.md)) |
 | — | Shop colours in the seller app | ✅ done ([MOBILE-5](docs/phases/MOBILE-5-SHOP-COLOURS.md)) |

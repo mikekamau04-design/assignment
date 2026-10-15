@@ -1,7 +1,7 @@
 import 'package:africart_core/africart_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../data/orders.dart';
 import 'order_status.dart';
@@ -38,7 +38,7 @@ class TrackScreen extends ConsumerWidget {
                     ),
                     Text('Estimate, updated as the rider moves', style: Theme.of(context).textTheme.bodySmall),
                   ],
-                  if (t.rider != null) ...[Gap.m, _RiderCard(rider: t.rider!)],
+                  if (t.rider != null) ...[Gap.m, _RiderCard(rider: t.rider!, orderId: orderId)],
                   if (t.deliveryPin != null) ...[Gap.m, _PinCard(pin: t.deliveryPin!)],
                   const SectionHeader('Pickups'),
                   for (final s in t.stops.where((s) => s.type == 'PICKUP'))
@@ -117,31 +117,39 @@ class _RiderMap extends StatelessWidget {
 }
 
 class _RiderCard extends StatelessWidget {
-  const _RiderCard({required this.rider});
+  const _RiderCard({required this.rider, required this.orderId});
   final RiderInfo rider;
+  final String orderId;
 
   @override
   Widget build(BuildContext context) => Card(
-    child: ListTile(
-      leading: CircleAvatar(
-        backgroundImage: rider.photoUrl == null ? null : NetworkImage(rider.photoUrl!),
-        child: rider.photoUrl == null ? const Icon(Icons.person_rounded) : null,
-      ),
-      title: Text(rider.name),
-      subtitle: Text(
-        [
-          if (rider.vehicle != null) rider.vehicle!,
-          if (rider.plateNumber != null) rider.plateNumber!,
-          if (rider.ratingAverage != null && rider.ratingAverage! > 0) '★ ${rider.ratingAverage!.toStringAsFixed(1)}',
-        ].join(' · '),
-      ),
-      trailing: rider.phone == null
-          ? null
-          : IconButton.filledTonal(
-              tooltip: 'Call the rider',
-              icon: const Icon(Icons.call_rounded),
-              onPressed: () => launchUrl(Uri.parse('tel:${rider.phone}')),
-            ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          leading: CircleAvatar(
+            backgroundImage: rider.photoUrl == null ? null : NetworkImage(rider.photoUrl!),
+            child: rider.photoUrl == null ? const Icon(Icons.person_rounded) : null,
+          ),
+          title: Text(rider.name),
+          subtitle: Text(
+            [
+              if (rider.vehicle != null) rider.vehicle!,
+              if (rider.plateNumber != null) rider.plateNumber!,
+              if (rider.ratingAverage != null && rider.ratingAverage! > 0) '★ ${rider.ratingAverage!.toStringAsFixed(1)}',
+            ].join(' · '),
+          ),
+        ),
+        // Masked: AfriCart connects the call; neither of you sees the other's number (UPDATE-11).
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: ContactButtons(
+            basePath: '/orders/$orderId',
+            callLabel: 'Call the rider',
+            onMessage: () => context.push('/order/$orderId/chat'),
+          ),
+        ),
+      ],
     ),
   );
 }

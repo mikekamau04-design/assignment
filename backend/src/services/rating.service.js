@@ -109,6 +109,19 @@ async function ratableView(q, order) {
       ORDER BY s.name`,
     [order.id],
   );
+  // Each product received (UPDATE-10): from the shop parts that were delivered.
+  const { rows: items } = await q.query(
+    `SELECT DISTINCT ON (p.id) p.id, p.name, ra.stars, ra.created_at AS rated_at, rv.body, rv.status AS review_status,
+            (SELECT storage_key FROM product_images pi WHERE pi.product_id = p.id ORDER BY sort_order, created_at LIMIT 1) AS image_key
+       FROM order_vendors ov
+       JOIN order_items oi ON oi.order_vendor_id = ov.id
+       JOIN products p ON p.id = oi.product_id
+       LEFT JOIN ratings ra ON ra.order_id = ov.order_id AND ra.product_id = p.id
+       LEFT JOIN reviews rv ON rv.rating_id = ra.id
+      WHERE ov.order_id = $1 AND ov.status = 'PICKED_UP'
+      ORDER BY p.id`,
+    [order.id],
+  );
   let rider = null;
   if (order.current_rider_id && order.delivery_status === 'DELIVERED') {
     const { rows } = await q.query(
@@ -126,13 +139,17 @@ async function ratableView(q, order) {
       ? { stars: r.stars, review: r.body ?? null, reviewStatus: r.review_status ?? null, ratedAt: r.rated_at }
       : null;
   const open = Boolean(until && until > new Date());
-  const items = [...shops.map((s) => ({ ...s, given: given(s) })), ...(rider ? [{ given: given(rider) }] : [])];
+  const all = [
+    ...shops.map((s) => ({ ...s, given: given(s) })),
+    ...items.map((p) => ({ given: given(p) })),
+    ...(rider ? [{ given: given(rider) }] : []),
+  ];
   return {
     orderId: order.id,
     orderNumber: order.order_number,
     deliveredAt: order.delivered_at,
     canRateUntil: until,
-    canRate: open && items.some((i) => !i.given),
+    canRate: open && all.some((i) => !i.given),
     shops: shops.map((s) => ({
       shopId: s.id,
       name: s.name,
@@ -140,6 +157,9 @@ async function ratableView(q, order) {
       logoUrl: publicUrl(s.logo_key),
       rating: given(s),
     })),
+    products: items
+      .map((p) => ({ productId: p.id, name: p.name, imageUrl: publicUrl(p.image_key), rating: given(p) }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     rider: rider
       ? { name: shortName(rider.full_name), photoUrl: publicUrl(rider.profile_photo_key), rating: given(rider) }
       : null,
@@ -150,10 +170,14 @@ async function forOrder(customerId, orderId) {
   return ratableView(db, await loadOrder(db, customerId, orderId));
 }
 
-async function insertRating(c, { orderId, customerId, shopId = null, riderId = null, stars, review, autoFlag }) {
+async function insertRating(
+  c,
+  { orderId, customerId, shopId = null, riderId = null, productId = null, stars, review, autoFlag },
+) {
   const { rows } = await c.query(
-    `INSERT INTO ratings (order_id, customer_id, shop_id, rider_id, stars) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [orderId, customerId, shopId, riderId, stars],
+    `INSERT INTO ratings (order_id, customer_id, shop_id, rider_id, product_id, stars) VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
+    [orderId, customerId, shopId, riderId, productId, stars],
   );
   const body = cleanText(review);
   let flagged = false;
@@ -178,8 +202,10 @@ async function insertRating(c, { orderId, customerId, shopId = null, riderId = n
  * Rates any of the order's shops and/or its rider, in one call.
  * All or nothing: if any target was already rated, nothing is saved.
  */
-async function submit(customerId, orderId, { shops = [], rider }) {
-  if (!shops.length && !rider) throw new AppError('VALIDATION_ERROR', 'Rate at least one shop or the rider.');
+async function submit(customerId, orderId, { shops = [], products = [], rider }) {
+  if (!shops.length && !products.length && !rider) {
+    throw new AppError('VALIDATION_ERROR', 'Rate at least one shop, product or the rider.');
+  }
   let anyFlagged = false;
   await db.withTransaction(async (c) => {
     // Locking the order serialises two submissions for it (e.g. a double tap).
@@ -203,13 +229,30 @@ async function submit(customerId, orderId, { shops = [], rider }) {
         throw new AppError('RATING_NOT_ALLOWED', 'You can only rate shops that delivered items in this order.');
       }
     }
+    // Products: only ones received (in a delivered shop part of this order).
+    const { rows: received } = await c.query(
+      `SELECT DISTINCT p.id, p.name, s.vendor_id
+         FROM order_vendors ov JOIN order_items oi ON oi.order_vendor_id = ov.id
+         JOIN products p ON p.id = oi.product_id JOIN shops s ON s.id = ov.shop_id
+        WHERE ov.order_id = $1 AND ov.status = 'PICKED_UP'`,
+      [orderId],
+    );
+    const byProduct = new Map(received.map((p) => [p.id, p]));
+    if (products.some((p) => !byProduct.has(p.productId))) {
+      throw new AppError('RATING_NOT_ALLOWED', 'You can only review products you received in this order.');
+    }
     if (rider && !(order.current_rider_id && order.delivery_status === 'DELIVERED')) {
       throw new AppError('RATING_NOT_ALLOWED', 'This order has no rider to rate.');
     }
 
-    const { rows: existing } = await c.query(`SELECT shop_id, rider_id FROM ratings WHERE order_id = $1`, [orderId]);
+    const { rows: existing } = await c.query(`SELECT shop_id, rider_id, product_id FROM ratings WHERE order_id = $1`, [
+      orderId,
+    ]);
     const already = [
       ...shops.filter((s) => existing.some((e) => e.shop_id === s.shopId)).map((s) => byShop.get(s.shopId).name),
+      ...products
+        .filter((p) => existing.some((e) => e.product_id === p.productId))
+        .map((p) => byProduct.get(p.productId).name),
       ...(rider && existing.some((e) => e.rider_id) ? ['the rider'] : []),
     ];
     if (already.length) {
@@ -235,6 +278,24 @@ async function submit(customerId, orderId, { shops = [], rider }) {
         title: `New ${s.stars}-star rating`,
         body: `A customer rated order ${order.order_number}.`,
         data: { ratingId: r.ratingId },
+      });
+    }
+    for (const p of products) {
+      const r = await insertRating(c, {
+        orderId,
+        customerId,
+        productId: p.productId,
+        stars: p.stars,
+        review: p.review,
+        autoFlag,
+      });
+      anyFlagged = anyFlagged || r.flagged;
+      await notifications.notifyUser(c, byProduct.get(p.productId).vendor_id, {
+        app: 'VENDOR',
+        type: 'NEW_RATING',
+        title: `New ${p.stars}-star product review`,
+        body: `A customer reviewed ${byProduct.get(p.productId).name}.`,
+        data: { ratingId: r.ratingId, productId: p.productId },
       });
     }
     if (rider) {
@@ -302,6 +363,37 @@ async function shopReviews(slug, { stars, page, limit }) {
   };
 }
 
+/** A product's rating summary and visible reviews (customer app, UPDATE-10). */
+async function productReviews(productId, { stars, page, limit }) {
+  const { rows: product } = await db.query(
+    `SELECT p.id FROM products p JOIN shops s ON s.id = p.shop_id
+      WHERE p.id = $1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND s.approval_status = 'APPROVED'`,
+    [productId],
+  );
+  if (!product.length) throw new AppError('NOT_FOUND', 'Product not found.');
+  const { rows } = await db.query(
+    `SELECT rv.id, ra.stars, rv.body, ra.created_at, u.full_name, count(*) OVER () AS total
+       FROM ratings ra
+       JOIN reviews rv ON rv.rating_id = ra.id AND rv.status = 'VISIBLE'
+       JOIN users u ON u.id = ra.customer_id
+      WHERE ra.product_id = $1 AND ($2::int IS NULL OR ra.stars = $2)
+      ORDER BY ra.created_at DESC LIMIT $3 OFFSET $4`,
+    [productId, stars ?? null, limit, (page - 1) * limit],
+  );
+  return {
+    summary: await distribution(db, 'product_id', productId),
+    items: rows.map((r) => ({
+      id: r.id,
+      stars: r.stars,
+      review: r.body,
+      reviewer: shortName(r.full_name),
+      verifiedOrder: true,
+      createdAt: r.created_at,
+    })),
+    meta: { page, limit, total: rows[0] ? Number(rows[0].total) : 0 },
+  };
+}
+
 // -----------------------------------------------------------------------------
 // Vendors and riders: the ratings they received
 // -----------------------------------------------------------------------------
@@ -316,19 +408,28 @@ function receivedView(r) {
     reviewStatus: r.review_status,
     orderNumber: r.order_number,
     reviewer: shortName(r.full_name),
+    // A review of one of the shop's products (UPDATE-10), not of the shop itself.
+    product: r.product_id ? { id: r.product_id, name: r.product_name } : null,
     createdAt: r.created_at,
   };
 }
 
+/** A shop receives its own ratings and those of its products; a rider, their own. */
+const RECEIVED_BY = {
+  shop_id: `(ra.shop_id = $1 OR ra.product_id IN (SELECT id FROM products WHERE shop_id = $1))`,
+  rider_id: `ra.rider_id = $1`,
+};
+
 async function received(column, targetId, { stars, page, limit }) {
   const { rows } = await db.query(
     `SELECT ra.id AS rating_id, rv.id AS review_id, ra.stars, rv.body, rv.status AS review_status, ra.created_at,
-            o.order_number, u.full_name, count(*) OVER () AS total
+            ra.product_id, pr.name AS product_name, o.order_number, u.full_name, count(*) OVER () AS total
        FROM ratings ra
        JOIN orders o ON o.id = ra.order_id
        JOIN users u ON u.id = ra.customer_id
+       LEFT JOIN products pr ON pr.id = ra.product_id
        LEFT JOIN reviews rv ON rv.rating_id = ra.id
-      WHERE ra.${column} = $1 AND ($2::int IS NULL OR ra.stars = $2)
+      WHERE ${RECEIVED_BY[column]} AND ($2::int IS NULL OR ra.stars = $2)
       ORDER BY ra.created_at DESC LIMIT $3 OFFSET $4`,
     [targetId, stars ?? null, limit, (page - 1) * limit],
   );
@@ -361,7 +462,7 @@ async function flag(userId, app, reviewId, { reason }) {
   await db.withTransaction(async (c) => {
     const { rows } = await c.query(
       `SELECT rv.id, rv.status FROM reviews rv JOIN ratings ra ON ra.id = rv.rating_id
-        WHERE rv.id = $1 AND ra.${target.column} = $2 FOR UPDATE OF rv`,
+        WHERE rv.id = $1 AND ${RECEIVED_BY[target.column].replaceAll('$1', '$2')} FOR UPDATE OF rv`,
       [reviewId, target.id],
     );
     if (!rows.length) throw new AppError('NOT_FOUND', 'Review not found.');
@@ -394,7 +495,9 @@ function adminView(r) {
     reviewStatus: r.review_status,
     target: r.shop_id
       ? { type: 'SHOP', id: r.shop_id, name: r.shop_name }
-      : { type: 'RIDER', id: r.rider_id, name: r.rider_name },
+      : r.product_id
+        ? { type: 'PRODUCT', id: r.product_id, name: r.product_name }
+        : { type: 'RIDER', id: r.rider_id, name: r.rider_name },
     customer: { id: r.customer_id, name: r.customer_name },
     orderId: r.order_id,
     orderNumber: r.order_number,
@@ -405,7 +508,8 @@ function adminView(r) {
 }
 
 const ADMIN_SELECT = `
-  SELECT ra.id AS rating_id, ra.stars, ra.shop_id, ra.rider_id, ra.customer_id, ra.order_id, ra.created_at,
+  SELECT ra.id AS rating_id, ra.stars, ra.shop_id, ra.rider_id, ra.product_id, pr.name AS product_name,
+         ra.customer_id, ra.order_id, ra.created_at,
          rv.id AS review_id, rv.body, rv.status AS review_status, rv.flag_reason, rv.flagged_by, rv.flagged_at,
          rv.moderated_by, rv.moderation_reason, rv.moderated_at,
          s.name::text AS shop_name, ru.full_name AS rider_name, cu.full_name AS customer_name, o.order_number
@@ -414,13 +518,15 @@ const ADMIN_SELECT = `
     JOIN users cu ON cu.id = ra.customer_id
     LEFT JOIN reviews rv ON rv.rating_id = ra.id
     LEFT JOIN shops s ON s.id = ra.shop_id
+    LEFT JOIN products pr ON pr.id = ra.product_id
     LEFT JOIN users ru ON ru.id = ra.rider_id`;
 
 async function adminList({ status, target, stars, shopId, riderId, withReview, page, limit }) {
   const { rows } = await db.query(
     `SELECT x.*, count(*) OVER () AS total FROM (${ADMIN_SELECT}
       WHERE ($1::review_status IS NULL OR rv.status = $1)
-        AND ($2::text IS NULL OR ($2 = 'SHOP' AND ra.shop_id IS NOT NULL) OR ($2 = 'RIDER' AND ra.rider_id IS NOT NULL))
+        AND ($2::text IS NULL OR ($2 = 'SHOP' AND ra.shop_id IS NOT NULL) OR ($2 = 'RIDER' AND ra.rider_id IS NOT NULL)
+             OR ($2 = 'PRODUCT' AND ra.product_id IS NOT NULL))
         AND ($3::int IS NULL OR ra.stars = $3)
         AND ($4::uuid IS NULL OR ra.shop_id = $4)
         AND ($5::uuid IS NULL OR ra.rider_id = $5)
@@ -478,7 +584,7 @@ async function moderate(reviewId, action, auth, { reason }, ctx) {
       action: rule.action,
       targetType: 'REVIEW',
       targetId: reviewId,
-      targetLabel: `${r.shop_name || r.rider_name} - order ${r.order_number}`,
+      targetLabel: `${r.shop_name || r.product_name || r.rider_name} - order ${r.order_number}`,
       previous: { status: r.review_status },
       next: { status: rule.to },
       reason,
@@ -492,6 +598,7 @@ module.exports = {
   forOrder,
   submit,
   shopReviews,
+  productReviews,
   forVendor,
   forRider,
   flag,

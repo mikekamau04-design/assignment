@@ -109,6 +109,13 @@ const ErrorCodes = Object.freeze({
   CATEGORY_IN_USE: { status: 409, message: 'This category is in use. Disable it instead of deleting it.' },
   PRODUCT_UNAVAILABLE: { status: 409, message: 'This product is not available right now.' },
   INSUFFICIENT_STOCK: { status: 409, message: 'Not enough stock for the quantity requested.' },
+  CONTACT_CLOSED: {
+    status: 409,
+    message: 'Messages and calls are only open during the delivery and for an hour after.',
+  },
+  CALLS_UNAVAILABLE: { status: 409, message: 'Calls are not available right now. Send a message instead.' },
+  CALL_FAILED: { status: 502, message: 'The call could not be placed. Please try again, or send a message.' },
+  TOO_MANY_CALLS: { status: 429, message: 'Too many calls in a short time. Wait a few minutes, or send a message.' },
   SLOT_UNAVAILABLE: { status: 422, message: 'That delivery time is not available. Choose another.' },
   PROMO_INVALID: { status: 422, message: 'That promo code cannot be used on this order.' },
   OPTION_REQUIRED: { status: 422, message: 'Choose an option (for example a size) first.' },

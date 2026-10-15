@@ -90,7 +90,8 @@ Map<String, Object?> deliveryJson({String status = 'EN_ROUTE_TO_PICKUP', int col
         'type': 'DROPOFF',
         'status': 'PENDING',
         'area': 'Westlands, Nairobi',
-        'customer': revealed ? {'firstName': 'Wanjiku', 'phone': '+254700111222'} : null,
+        // No phone number: calls to the customer are masked (UPDATE-11).
+        'customer': revealed ? {'firstName': 'Wanjiku'} : null,
         'address': revealed ? 'Rhapta Road, Apartment 4B' : null,
         'instructions': revealed ? 'Call at the gate' : null,
         'location': revealed ? {'lat': -1.2650, 'lng': 36.8050} : null,
@@ -308,12 +309,37 @@ void main() {
         delivered = true;
         return (200, ok({'deliveryId': 'd1', 'status': 'DELIVERED'}, message: 'Delivered. Well done!'));
       },
+      'GET /deliveries/d1/messages': (_) => (
+        200,
+        ok({
+          'open': true,
+          'canCall': true,
+          'with': {'name': 'Wanjiku', 'role': 'CUSTOMER'},
+          'messages': [],
+        }),
+      ),
+      'POST /deliveries/d1/call': (_) => (
+        201,
+        ok({
+          'callId': 'c1',
+          'status': 'CALLING_YOU',
+        }, message: 'We are calling your phone now. Answer, and we will connect you to Wanjiku.'),
+      ),
     });
     await tester.tap(find.textContaining('AFC-2610-RIDE01'));
     await tester.pumpAndSettle();
     expect(find.text('Rhapta Road, Apartment 4B'), findsOneWidget);
     expect(find.text('Note: Call at the gate'), findsOneWidget);
-    expect(find.text('Call'), findsOneWidget);
+    expect(find.textContaining('+2547'), findsNothing); // the customer's number is never shown
+
+    // A masked call: AfriCart rings the rider's own phone, then connects the customer.
+    await tester.ensureVisible(find.text('Call the customer'));
+    await tester.tap(find.text('Call the customer'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/deliveries/d1/call'), hasLength(1));
+    expect(find.text('Calling you now'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Start the delivery to the customer'));
     await tester.tap(find.text('Start the delivery to the customer'));

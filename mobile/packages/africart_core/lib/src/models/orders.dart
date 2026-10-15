@@ -550,6 +550,21 @@ class RatableShop {
   final int? givenStars;
 }
 
+/// A product received in the order, to review (UPDATE-10).
+class RatableProduct {
+  const RatableProduct({required this.productId, required this.name, this.imageUrl, this.givenStars});
+  factory RatableProduct.fromJson(Json j) => RatableProduct(
+    productId: '${j['productId']}',
+    name: '${j['name']}',
+    imageUrl: asStringOrNull(j['imageUrl']),
+    givenStars: asIntOrNull(asJson(j['rating'])['stars']),
+  );
+  final String productId;
+  final String name;
+  final String? imageUrl;
+  final int? givenStars;
+}
+
 /// What the customer may still rate for a delivered order (the rating window is a setting).
 class RatingForm {
   const RatingForm({
@@ -560,6 +575,7 @@ class RatingForm {
     this.canRateUntil,
     this.riderName,
     this.riderGivenStars,
+    this.products = const [],
   });
   factory RatingForm.fromJson(Object? json) {
     final j = asJson(json);
@@ -572,6 +588,7 @@ class RatingForm {
       shops: asJsonList(j['shops']).map(RatableShop.fromJson).toList(),
       riderName: r == null ? null : '${r['name']}',
       riderGivenStars: r == null ? null : asIntOrNull(asJson(r['rating'])['stars']),
+      products: asJsonList(j['products']).map(RatableProduct.fromJson).toList(),
     );
   }
   final String orderId;
@@ -581,4 +598,7 @@ class RatingForm {
   final List<RatableShop> shops;
   final String? riderName;
   final int? riderGivenStars;
+
+  /// The products received, to review one by one.
+  final List<RatableProduct> products;
 }

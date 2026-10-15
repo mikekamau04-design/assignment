@@ -122,6 +122,7 @@ class Product {
     this.soldLast30Days,
     this.optionName,
     this.options = const [],
+    this.rating = const RatingSummary(average: 0, count: 0),
   });
   factory Product.fromJson(Json j) => Product(
     id: '${j['id']}',
@@ -137,6 +138,7 @@ class Product {
     shop: ShopRef.fromJson(j['shop']),
     optionName: asStringOrNull(j['optionName']),
     options: asJsonList(j['options']).map(ProductOption.fromJson).toList(),
+    rating: RatingSummary.fromJson(j['rating']),
   );
   final String id;
   final String name;
@@ -160,6 +162,9 @@ class Product {
   final List<ProductOption> options;
 
   bool get hasOptions => options.isNotEmpty;
+
+  /// Verified buyers' stars for this product.
+  final RatingSummary rating;
 
   /// "KES 120" or, with options at different prices, "From KES 120".
   String get priceText =>

@@ -371,13 +371,16 @@ class _DropoffCardState extends ConsumerState<_DropoffCard> with _Step {
                     icon: const Icon(Icons.navigation_outlined),
                     label: const Text('Directions'),
                   ),
-                if (s.customerPhone != null)
-                  OutlinedButton.icon(
-                    onPressed: () => _call(s.customerPhone!),
-                    icon: const Icon(Icons.call_outlined),
-                    label: const Text('Call'),
-                  ),
               ]),
+              // Masked: AfriCart connects the call, and the customer's number is never shown (UPDATE-11).
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ContactButtons(
+                  basePath: '/deliveries/${d.deliveryId}',
+                  callLabel: 'Call the customer',
+                  onMessage: () => context.push('/delivery/chat/${d.deliveryId}'),
+                ),
+              ),
               Gap.m,
               if (d.status == 'ALL_COLLECTED')
                 PrimaryButton(label: 'Start the delivery to the customer', busy: busy, onPressed: () => run((a) => a.depart(d.deliveryId)))

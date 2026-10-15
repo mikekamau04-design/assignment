@@ -514,4 +514,144 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/orders/checkout').single.data, {'addressId': 'a1', 'deliverAt': ten.toIso8601String()});
   });
+
+  testWidgets('the heart saves a product; Favourites lists it; Order again refills the cart', (tester) async {
+    var saved = <String>[];
+    final api = await startApp(tester, {
+      ...signedInRoutes(),
+      'GET /customers/me/favourites/ids': (_) => (200, ok({'products': saved, 'shops': []})),
+      'PUT /customers/me/favourites/products/p1': (_) {
+        saved = ['p1'];
+        return (200, ok({'products': saved, 'shops': []}));
+      },
+      'GET /customers/me/favourites': (_) => (
+        200,
+        ok({
+          'products': [
+            {...productJson(), 'deliversHere': true},
+          ],
+          'shops': [],
+        }),
+      ),
+      'GET /products/p1': (_) => (200, ok(productJson())),
+      'GET /orders/o7': (_) => (
+        200,
+        ok({
+          'id': 'o7',
+          'orderNumber': 'AFC-2610-AGAIN1',
+          'status': 'DELIVERED',
+          'paymentStatus': 'SUCCESSFUL',
+          'placedAt': '2026-10-10T10:00:00Z',
+          'totals': {'itemsSubtotalCents': 10000, 'deliveryFeeCents': 6000, 'totalCents': 16000},
+          'shops': [],
+          'timeline': [],
+        }),
+      ),
+      'POST /orders/o7/reorder': (_) => (
+        200,
+        ok({
+          'added': [
+            {'name': 'Sukuma wiki', 'quantity': 2},
+          ],
+          'skipped': [
+            {'name': 'Bread', 'reason': 'No longer for sale'},
+          ],
+          'cart': cartJson(),
+        }),
+      ),
+    });
+    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+    unawaited(router.push('/product/p1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save to favourites'));
+    await tester.pumpAndSettle();
+    expect(api.calls('PUT', '/customers/me/favourites/products/p1'), hasLength(1));
+    expect(find.byTooltip('Remove from favourites'), findsOneWidget);
+
+    unawaited(router.push('/favourites'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sukuma wiki'), findsOneWidget);
+
+    unawaited(router.push('/order/o7'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Order again'));
+    await tester.tap(find.text('Order again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Some items could not be added'), findsOneWidget);
+    expect(find.text('• Bread: No longer for sale'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/orders/o7/reorder'), hasLength(1));
+    expect(find.widgetWithText(AppBar, 'Cart'), findsOneWidget); // opened the cart
+  });
+
+  testWidgets('after delivery the customer reviews a product they received', (tester) async {
+    final api = await startApp(tester, {
+      ...signedInRoutes(),
+      'GET /orders/o8/ratings': (_) => (
+        200,
+        ok({
+          'orderId': 'o8',
+          'orderNumber': 'AFC-2610-RATE01',
+          'canRate': true,
+          'canRateUntil': '2026-11-14T10:00:00Z',
+          'shops': [],
+          'products': [
+            {'productId': 'p1', 'name': 'Sukuma wiki', 'imageUrl': null, 'rating': null},
+          ],
+          'rider': null,
+        }),
+      ),
+      'POST /orders/o8/ratings': (_) => (201, ok({'orderId': 'o8', 'canRate': false, 'shops': [], 'products': []})),
+    });
+    unawaited(GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/order/o8/rate'));
+    await tester.pumpAndSettle();
+    expect(find.text('The products'), findsOneWidget);
+    await tester.tap(find.byTooltip('4 stars'));
+    await tester.enterText(find.widgetWithText(TextField, 'What did you think of it? (optional)'), 'Very fresh');
+    await tester.ensureVisible(find.text('Send rating'));
+    await tester.tap(find.text('Send rating'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/orders/o8/ratings').single.data, {
+      'shops': [],
+      'products': [
+        {'productId': 'p1', 'stars': 4, 'review': 'Very fresh'},
+      ],
+    });
+  });
+
+  testWidgets('the customer messages the rider; phone numbers stay private', (tester) async {
+    var messages = <Map<String, Object?>>[
+      {'id': 'm1', 'from': 'THEM', 'body': 'I am at the gate.', 'createdAt': '2026-10-15T10:00:00Z', 'readAt': null},
+    ];
+    final api = await startApp(tester, {
+      ...signedInRoutes(),
+      'GET /orders/o1/messages': (_) => (
+        200,
+        ok({
+          'open': true,
+          'canCall': true,
+          'with': {'name': 'Juma', 'role': 'RIDER'},
+          'messages': messages,
+        }),
+      ),
+      'POST /orders/o1/messages': (r) {
+        messages = [
+          ...messages,
+          {'id': 'm2', 'from': 'ME', 'body': (r.data as Map)['body'], 'createdAt': '2026-10-15T10:01:00Z', 'readAt': null},
+        ];
+        return (201, ok(messages.last));
+      },
+    });
+    unawaited(GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/order/o1/chat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chat with Juma'), findsOneWidget);
+    expect(find.text('Phone numbers stay private: messages and calls go through AfriCart.'), findsOneWidget);
+    expect(find.text('I am at the gate.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Coming out now');
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/orders/o1/messages').single.data, {'body': 'Coming out now'});
+    expect(find.text('Coming out now'), findsOneWidget);
+  });
 }

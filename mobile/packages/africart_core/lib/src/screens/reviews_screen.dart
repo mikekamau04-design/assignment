@@ -23,6 +23,7 @@ class ReceivedReview {
     this.text,
     this.reviewer,
     this.orderNumber,
+    this.productName,
   });
   factory ReceivedReview.fromJson(Json j) => ReceivedReview(
     reviewId: asStringOrNull(j['reviewId']),
@@ -32,6 +33,7 @@ class ReceivedReview {
     reviewer: asStringOrNull(j['reviewer']),
     orderNumber: asStringOrNull(j['orderNumber']),
     createdAt: asDate(j['createdAt']) ?? DateTime.now(),
+    productName: asStringOrNull(asJson(j['product'])['name']),
   );
   final String? reviewId;
   final int stars;
@@ -40,6 +42,9 @@ class ReceivedReview {
   final String? reviewer;
   final String? orderNumber;
   final DateTime createdAt;
+
+  /// Set when the review is about one of the shop's products, not the shop itself.
+  final String? productName;
 }
 
 final receivedReviewsProvider = FutureProvider.autoDispose.family<({RatingSummary summary, List<ReceivedReview> items}), ReviewSource>((
@@ -145,6 +150,11 @@ class _ReviewTile extends ConsumerWidget {
             Text(timeAgo(review.createdAt), style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
+        if (review.productName != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text('About ${review.productName}', style: Theme.of(context).textTheme.labelMedium),
+          ),
         if (review.text != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(review.text!)),
         Row(
           children: [

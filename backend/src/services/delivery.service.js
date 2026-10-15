@@ -9,7 +9,7 @@
  *     -> depart -> OUT_FOR_DELIVERY -> complete (customer's PIN) -> DELIVERED
  *
  * Privacy (Section 32):
- *   - the rider sees the customer's exact address and phone only once every
+ *   - the rider sees the customer's exact address (never the phone: calls are masked) only once every
  *     item is collected; before that, the area only
  *   - the customer sees the rider's location only while their delivery is active
  */
@@ -142,7 +142,8 @@ async function riderView(q, d) {
             status: st.status,
             area: c.sub_county ? `${c.sub_county}, ${c.county}` : c.county,
             // Revealed only once everything is collected.
-            customer: collected ? { firstName: c.full_name.split(' ')[0], phone: c.phone_e164 } : null,
+            // No phone number: the rider calls or messages through AfriCart (masked, UPDATE-11).
+            customer: collected ? { firstName: c.full_name.split(' ')[0] } : null,
             address: collected ? c.delivery_address_text : null,
             instructions: collected ? c.delivery_instructions : null,
             location: collected ? { lat: c.lat, lng: c.lng } : null,
@@ -646,7 +647,7 @@ async function tracking(customerId, orderId) {
   const { rows } = await db.query(
     `SELECT o.id, o.status, o.order_number, ST_Y(o.delivery_location::geometry) AS lat, ST_X(o.delivery_location::geometry) AS lng,
             d.id AS delivery_id, d.status AS delivery_status, d.delivery_pin_encrypted, d.current_rider_id,
-            u.full_name AS rider_name, u.phone_e164 AS rider_phone, u.profile_photo_key,
+            u.full_name AS rider_name, u.profile_photo_key,
             r.vehicle_type, r.vehicle_make, r.vehicle_color, r.plate_number, r.rating_avg, r.rating_count,
             ST_Y(l.location::geometry) AS rider_lat, ST_X(l.location::geometry) AS rider_lng, l.recorded_at
        FROM orders o
@@ -684,7 +685,7 @@ async function tracking(customerId, orderId) {
     rider: active
       ? {
           name: t.rider_name,
-          phone: t.rider_phone,
+          // No phone number: the customer calls or messages through AfriCart (masked, UPDATE-11).
           photoUrl: publicUrl(t.profile_photo_key),
           vehicle: { type: t.vehicle_type, make: t.vehicle_make, color: t.vehicle_color, plateNumber: t.plate_number },
           rating: { average: t.rating_avg, count: t.rating_count },

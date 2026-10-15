@@ -11,6 +11,7 @@ class CustomerNotificationsScreen extends StatelessWidget {
     'RIDER_ASSIGNED' || 'RIDER_NEARBY' || 'RIDER_ARRIVED' || 'OUT_FOR_DELIVERY' => Icons.two_wheeler_rounded,
     'ORDER_DELIVERED' => Icons.check_circle_outline_rounded,
     'SUPPORT_REPLY' => Icons.support_agent_rounded,
+    'DELIVERY_MESSAGE' => Icons.chat_bubble_outline_rounded,
     _ => Icons.notifications_none_rounded,
   };
 
@@ -22,7 +23,7 @@ class CustomerNotificationsScreen extends StatelessWidget {
       if (conversation != null) {
         context.push('/support/$conversation');
       } else if (n.orderId != null) {
-        context.push('/order/${n.orderId}');
+        context.push(n.type == 'DELIVERY_MESSAGE' ? '/order/${n.orderId}/chat' : '/order/${n.orderId}');
       }
     },
   );

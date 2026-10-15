@@ -28,6 +28,7 @@ const router = Router();
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/locations', locationRoutes);
+router.use('/customers/me/favourites', require('./favourites.routes').router);
 router.use('/customers', customerRoutes.customers);
 router.use('/vendors/me/promo-codes', require('./promo.routes').vendor);
 router.use('/vendors', vendorRoutes.router); // /vendors/me... must come before /vendors/:slug
@@ -39,8 +40,14 @@ router.use('/vendors', customerRoutes.vendors);
 router.use('/riders', riderRoutes.router);
 router.use('/riders', ratingRoutes.rider);
 router.use('/categories', catalogRoutes.categories);
+router.use('/products', ratingRoutes.products); // /products/:id/reviews
 router.use('/products', catalogRoutes.products);
 router.use('/cart', catalogRoutes.cart);
+// Rider <-> customer chat and masked calls (UPDATE-11).
+const contactRoutes = require('./contact.routes');
+router.use('/orders', contactRoutes.customer);
+router.use('/deliveries', contactRoutes.rider);
+router.use('/voice', contactRoutes.voice);
 router.use('/orders', deliveryRoutes.customer);
 router.use('/orders', ratingRoutes.customer);
 router.use('/orders', orderRoutes.customer);

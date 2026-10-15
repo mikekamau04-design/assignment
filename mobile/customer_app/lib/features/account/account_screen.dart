@@ -41,6 +41,13 @@ class AccountScreen extends ConsumerWidget {
               onTap: () => context.push('/verify-email?next=/account'),
             ),
           ListTile(
+            leading: const Icon(Icons.favorite_border_rounded),
+            title: const Text('Favourites'),
+            subtitle: const Text('Saved products and shops'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/favourites'),
+          ),
+          ListTile(
             leading: const Icon(Icons.place_outlined),
             title: const Text('Delivery addresses'),
             trailing: const Icon(Icons.chevron_right_rounded),

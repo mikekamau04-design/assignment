@@ -21,6 +21,8 @@ class RateOrderScreen extends ConsumerStatefulWidget {
 class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
   final Map<String, int> _stars = {};
   final Map<String, TextEditingController> _reviews = {};
+  final Map<String, int> _productStars = {};
+  final Map<String, TextEditingController> _productReviews = {};
   int _riderStars = 0;
   final _riderReview = TextEditingController();
   bool _busy = false;
@@ -28,7 +30,7 @@ class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
 
   @override
   void dispose() {
-    for (final c in _reviews.values) {
+    for (final c in [..._reviews.values, ..._productReviews.values]) {
       c.dispose();
     }
     _riderReview.dispose();
@@ -36,6 +38,7 @@ class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
   }
 
   TextEditingController _reviewFor(String shopId) => _reviews.putIfAbsent(shopId, TextEditingController.new);
+  TextEditingController _productReviewFor(String id) => _productReviews.putIfAbsent(id, TextEditingController.new);
 
   Future<void> _submit(RatingForm form) async {
     final shops = {
@@ -43,9 +46,18 @@ class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
         if (s.givenStars == null && (_stars[s.shopId] ?? 0) > 0) s.shopId: (_stars[s.shopId]!, _reviewFor(s.shopId).text),
     };
     final rider = form.riderName != null && form.riderGivenStars == null && _riderStars > 0 ? (_riderStars, _riderReview.text) : null;
-    if (shops.isEmpty && rider == null) {
+    final products = {
+      for (final p in form.products)
+        if (p.givenStars == null && (_productStars[p.productId] ?? 0) > 0)
+          p.productId: (_productStars[p.productId]!, _productReviewFor(p.productId).text),
+    };
+    if (shops.isEmpty && rider == null && products.isEmpty) {
       return setState(
-        () => _error = const ApiException(status: 422, errorCode: 'EMPTY', message: 'Choose stars for at least one shop or the rider.'),
+        () => _error = const ApiException(
+          status: 422,
+          errorCode: 'EMPTY',
+          message: 'Choose stars for at least one shop, product or the rider.',
+        ),
       );
     }
     setState(() {
@@ -53,7 +65,7 @@ class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
       _error = null;
     });
     try {
-      final msg = await ref.read(ordersRepositoryProvider).rate(widget.orderId, shops: shops, rider: rider);
+      final msg = await ref.read(ordersRepositoryProvider).rate(widget.orderId, shops: shops, products: products, rider: rider);
       if (!mounted) return;
       showMessage(context, msg ?? 'Thank you for your rating!');
       ref.invalidate(_ratingFormProvider(widget.orderId));
@@ -119,6 +131,44 @@ class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
                     ),
                   ),
                 ),
+              if (f.products.isNotEmpty) ...[
+                const SectionHeader('The products'),
+                for (final p in f.products)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              NetImage(p.imageUrl, width: 36, height: 36, icon: Icons.shopping_bag_outlined),
+                              Gap.s,
+                              Expanded(
+                                child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ),
+                          if (p.givenStars != null)
+                            Padding(padding: const EdgeInsets.only(top: 8), child: Text('You gave ${p.givenStars} stars.'))
+                          else ...[
+                            StarPicker(
+                              value: _productStars[p.productId] ?? 0,
+                              onChanged: (v) => setState(() => _productStars[p.productId] = v),
+                            ),
+                            TextField(
+                              controller: _productReviewFor(p.productId),
+                              maxLength: 1000,
+                              maxLines: 2,
+                              decoration: const InputDecoration(labelText: 'What did you think of it? (optional)'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
               if (f.riderName != null)
                 Card(
                   child: Padding(

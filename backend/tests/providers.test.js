@@ -482,6 +482,7 @@ describe('configuration safety checks', () => {
     AT_USERNAME: 'africart',
     AT_API_KEY: 'key',
     CARD_PROVIDER: 'flutterwave',
+    VOICE_PROVIDER: 'none',
     FLUTTERWAVE_SECRET_KEY: 'FLWSECK-live-key',
     FLUTTERWAVE_SECRET_HASH: 'h'.repeat(40),
   };
@@ -531,6 +532,12 @@ describe('configuration safety checks', () => {
     ['media served over http', { PUBLIC_MEDIA_BASE_URL: 'http://media.africart.co.ke' }, /PUBLIC_MEDIA_BASE_URL/],
     ['a missing database CA file', { DB_SSL_CA: '/nowhere/ca.pem' }, /DB_SSL_CA file not found/],
     ['simulated card payments', { CARD_PROVIDER: 'simulated' }, /CARD_PROVIDER=flutterwave/],
+    ['simulated calls', { VOICE_PROVIDER: 'simulated' }, /VOICE_PROVIDER=africastalking/],
+    [
+      'real calls without a virtual number',
+      { VOICE_PROVIDER: 'africastalking', AT_VOICE_NUMBER: '', VOICE_CALLBACK_TOKEN: 'v'.repeat(40) },
+      /AT_VOICE_NUMBER/,
+    ],
     ['a Flutterwave test key', { FLUTTERWAVE_SECRET_KEY: 'FLWSECK_TEST-abc' }, /live Flutterwave secret key/],
     ['Flutterwave without a key', { FLUTTERWAVE_SECRET_KEY: '' }, /FLUTTERWAVE_SECRET_KEY/],
     ['Flutterwave without a webhook secret hash', { FLUTTERWAVE_SECRET_HASH: '' }, /FLUTTERWAVE_SECRET_HASH/],

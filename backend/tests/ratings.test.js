@@ -69,7 +69,9 @@ describe('rating a delivered order', () => {
       rider: { stars: 4, review: 'Polite and on time.' },
     });
     expect(res.status).toBe(201);
-    expect(res.body.data.canRate).toBe(false);
+    // Shops and rider are rated; the products received can still be reviewed (UPDATE-10).
+    expect(res.body.data.canRate).toBe(true);
+    expect(res.body.data.products.every((p) => p.rating === null)).toBe(true);
     const g = res.body.data.shops.find((s) => s.shopId === grocer.shop.id);
     expect(g.rating).toMatchObject({
       stars: 5,
